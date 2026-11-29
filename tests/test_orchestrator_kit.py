@@ -16,6 +16,11 @@ def archive(entries):
     output = io.BytesIO()
     with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as bundle:
         for name, data in entries:
+            if isinstance(name, str) and "\\" in name:
+                # ZipInfo normalizes platform separators on Windows; preserve the raw ZIP name.
+                info = zipfile.ZipInfo(name)
+                info.filename = name
+                name = info
             bundle.writestr(name, data)
     return output.getvalue()
 
@@ -162,6 +167,8 @@ class OrchestratorKitTests(unittest.TestCase):
         link = zipfile.ZipInfo("link")
         link.create_system = 3
         link.external_attr = (stat.S_IFLNK | 0o777) << 16
+        with zipfile.ZipFile(io.BytesIO(archive([("a\\b", "x")]))) as bundle:
+            self.assertEqual(bundle.namelist(), ["a\\b"])
         for entries in [[("../escape", "x")], [("/absolute", "x")], [("a\\b", "x")], [("NUL.txt", "x")], [("A", "x"), ("a", "y")], [(link, "target")]]:
             with self.subTest(entries=entries), self.assertRaises(kit.InstallError):
                 self.install(archive(entries))

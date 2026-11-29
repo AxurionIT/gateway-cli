@@ -471,14 +471,14 @@ def orchestrator_config(home, env, overrides, resume, directory):
     # Inline config has highest precedence, so inspect the usual file sources
     # before choosing a default or adding a potentially duplicate plugin.
     directories = [Path('/Library/Application Support/opencode') if sys.platform == 'darwin' else Path(os.environ.get('ProgramData', 'C:/ProgramData'))/'opencode' if os.name == 'nt' else Path('/etc/opencode'),
-                   Path(os.environ.get('XDG_CONFIG_HOME', Path.home()/'.config'))/'opencode']
+                   (Path(os.environ['XDG_CONFIG_HOME']) if 'XDG_CONFIG_HOME' in os.environ else Path.home()/'.config')/'opencode']
     if env.get('OPENCODE_CONFIG_DIR'): directories.append(Path(env['OPENCODE_CONFIG_DIR']).expanduser())
     for parent in (directory, *directory.parents):
         directories.extend([parent, parent/'.opencode'])
     paths = [directory/name for directory in directories for name in ('opencode.json', 'opencode.jsonc')]
     # Project IDs belong to OpenCode and can depend on its database and VCS.
     # Conservatively inspect every personal overlay instead of guessing the ID.
-    overlays = Path(env.get('XDG_CONFIG_HOME', Path.home()/'.config'))/'opencode'/'project'
+    overlays = (Path(env['XDG_CONFIG_HOME']) if 'XDG_CONFIG_HOME' in env else Path.home()/'.config')/'opencode'/'project'
     if overlays.is_dir():
         paths.extend(path/name for path in overlays.iterdir() if path.is_dir() for name in ('opencode.json', 'opencode.jsonc'))
     if env.get('OPENCODE_CONFIG'): paths.append(Path(env['OPENCODE_CONFIG']).expanduser())

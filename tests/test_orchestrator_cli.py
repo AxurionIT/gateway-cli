@@ -101,6 +101,17 @@ class OrchestratorCliTests(unittest.TestCase):
         finally:
             os.chdir(old)
 
+    def test_xdg_config_does_not_resolve_home(self):
+        overlay = self.home/'child-xdg/opencode/project/project-id'
+        overlay.mkdir(parents=True)
+        (overlay/'opencode.json').write_text('{"default_agent":"personal-agent"}')
+        env = {'XDG_CONFIG_HOME': str(self.home/'child-xdg')}
+        overrides = {}
+        with patch.object(Path, 'home', side_effect=RuntimeError('home unavailable')):
+            cli.orchestrator_config(self.home, env, overrides, False, self.home)
+        self.assertNotIn('default_agent', overrides)
+        self.assertIn('plugins', overrides)
+
     def test_personal_project_overlays_preserve_choices_and_plugin_options(self):
         overlay = self.home/'xdg/opencode/project/project-id'
         overlay.mkdir(parents=True)
