@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0-beta.8 — Session & Configuration Management
+
+- Add native session resume shortcuts and persistent model and effort defaults.
+- Preserve the installed Python runtime across updates and repair managed launchers during bootstrap.
+- Document harness-specific session and configuration limitations.
+
 ## 1.2.0-beta.7 — Axurion OpenCode
 
 - Prefer the Axurion OpenCode distribution with fallback to the original and report the selected version in doctor.
