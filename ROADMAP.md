@@ -2,13 +2,13 @@
 
 ## M2 — Session & Configuration Management
 
-**Em andamento; não pronto para release.**
+**Entregue na beta `v1.2.0-beta.8`**, com as limitações nativas documentadas.
 
 - [x] Comandos de modelo e effort persistentes sem novo setup ou solicitação de chave, com atualização do perfil Codex gerenciado existente e testes locais.
 - [x] Retomada por `continue`, `resume` e ID delegada aos harnesses; limitações e precedência nativa documentadas.
 - [x] Validar retomada real sem inferência: OpenCode exibiu o título da sessão existente e o seletor; Codex 0.172.0 exibiu histórico de uma sessão sintética isolada. Isso não valida inferência nem afinidade.
 - [x] Limitações nativas de Pi e Claude e compatibilidade não validada documentadas.
-- [ ] Validar instalação, atualização e rollback preservando interpretador e keyring, incluindo Windows em CI. No macOS, o Python dedicado detecta o cofre existente; testes de launcher e rollback usam fixtures isolados.
-- [ ] Rodar suíte completa e CI multiplataforma; publicar e validar beta instalada.
+- [x] Validar instalação, atualização e rollback: testes com fixtures isolados em CI multiplataforma; no macOS, após atualização do pacote publicado, o launcher preserva Python dedicado e `doctor` confirma cofre e chave disponíveis. O acesso real ao cofre Windows não foi exercitado.
+- [x] Suíte local de 92 testes e CI em Linux, macOS e Windows aprovados; beta publicada, checksum conferido e pacote instalado validado.
 
 O roadmap de roteamento do gateway é separado, em `docs/roadmap.md`; nenhuma alteração no serviço de produção é necessária para este marco.
