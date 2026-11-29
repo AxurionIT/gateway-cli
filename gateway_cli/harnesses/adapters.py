@@ -34,15 +34,16 @@ class OpenCode(Adapter):
             if not isinstance(providers, dict) or 'axurion' in providers:
                 raise ValueError('Provider axurion em opencode.json conflita com opencode.jsonc; nenhuma alteração aplicada.')
         return jsonc_path if jsonc_path.exists() else json_path
-    def sync(self, home, config, models, atomic):
+    def provider(self, config, models):
         # OpenCode v2 custom-provider schema. The raw request body carries
         # reasoning_effort; gateway routing still requires end-to-end validation.
         if not models: raise ValueError('Catálogo vazio; configuração não alterada.')
         variants = [{'id': e, 'body': {'reasoning_effort': e}} for e in EFFORTS]
-        provider = {'package': '@opencode/ai/providers/openai-compatible', 'name': 'Axurion AI Gateway',
-                    'settings': {'baseURL': config['base_url'], 'apiKey': '{env:AXURION_API_KEY}'},
-                    'models': {m.id: {'name': m.id, 'variants': variants} for m in models}}
-        update_provider(self.path(), self.state(home), 'providers', provider, atomic)
+        return {'package': '@opencode/ai/providers/openai-compatible', 'name': 'Axurion AI Gateway',
+                'settings': {'baseURL': config['base_url'], 'apiKey': '{env:AXURION_API_KEY}'},
+                'models': {m.id: {'name': m.id, 'variants': variants} for m in models}}
+    def sync(self, home, config, models, atomic):
+        update_provider(self.path(), self.state(home), 'providers', self.provider(config, models), atomic)
     def uninstall(self, home, atomic): update_provider(self.path(), self.state(home), 'providers', None, atomic, True)
     def command(self, exe, model, effort, extra):
         return [exe, '--standalone', *extra]

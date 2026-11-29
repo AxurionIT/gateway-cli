@@ -1,4 +1,4 @@
-# Axurion Gateway CLI · v1.2.0-beta.8
+# Axurion Gateway CLI · v1.2.0-beta.9
 
 A cross-platform client for the Axurion AI Gateway, built around CLIProxyAPI and virtual models such as `astra-coding`. The server remains responsible for quota-aware routing, fallbacks, and session affinity.
 
@@ -6,20 +6,20 @@ A cross-platform client for the Axurion AI Gateway, built around CLIProxyAPI and
 
 Requires Python 3.11+ and OpenCode v2 for the default experience. Codex CLI 0.134.0+ is optional. Install only on authorized machines and networks.
 
-### Install via GitHub Releases (v1.2.0-beta.8)
+### Install via GitHub Releases (v1.2.0-beta.9)
 
 Install this experimental beta from its versioned release after publication. Do not run a script you have not reviewed or whose source you do not trust. The bootstrap downloads the `.pyz` and SHA-256 checksum from the same versioned release, verifies integrity, and only then installs it. The checksum is not an independent digital signature.
 
 **macOS / Linux (quick command):**
 
 ```sh
-curl -fsSL --proto '=https' --proto-redir '=https' https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.8/install.sh | bash
+curl -fsSL --proto '=https' --proto-redir '=https' https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.9/install.sh | bash
 ```
 
 Alternative for reviewing before execution:
 
 ```sh
-curl -fsSL --proto '=https' --proto-redir '=https' https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.8/install.sh -o install.sh
+curl -fsSL --proto '=https' --proto-redir '=https' https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.9/install.sh -o install.sh
 # Review the file before running it.
 bash install.sh
 ```
@@ -28,7 +28,7 @@ bash install.sh
 
 ```powershell
 $installer = Join-Path $env:TEMP 'axurion-install.ps1'
-Invoke-WebRequest -Uri 'https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.8/install.ps1' -OutFile $installer
+Invoke-WebRequest -Uri 'https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.9/install.ps1' -OutFile $installer
 # Review the file before running it.
 & $installer
 ```
@@ -88,6 +88,16 @@ Another option for developers: run `pipx install '.[secure]'` in the source fold
 Run `axurion install-opencode` to install or update the customized OpenCode binary from the latest stable Axurion fork release. The release archive is checked against its SHA-256 file (from the same release, not an independent signature). The executable is installed alongside the Gateway CLI as `axurion-opencode`; add that directory to PATH. No existing `opencode` executable is replaced. If there is no published fork release yet, installation reports an error and leaves existing binaries untouched.
 
 When OpenCode is the selected harness, both `axurion` and `axurion opencode` prefer `axurion-opencode` from PATH and fall back to `opencode`. `axurion doctor opencode` reports the chosen executable and version. Existing OpenCode configuration and data are shared; the customized binary disables OpenCode's automatic updater when launched by the Gateway CLI so updates are managed with `axurion install-opencode`.
+
+### M9 — Orchestrator Kit (experimental, in development)
+
+**Source development preview, not a published CLI release or an end-to-end validation.** When the selected executable is `axurion-opencode`, the current integration attempts to install a temporary fork artifact pinned by version and SHA-256, and supplies the plugin and provider as process-local inline configuration for standalone OpenCode. The first install requires network access; subsequent reuse verifies the cached archive and installed files. The tier mapping is `router` and `fast` → `axurion/axurion-flash`; `reasoning`, `code`, and `review` → `axurion/axurion-coding`. These models must actually be available from the gateway.
+
+An explicit session or subagent model selection can take precedence over a tier; the Gateway's launch model and effort overrides also apply to new sessions. On resume, session selection is preserved rather than forcing a new default agent. An explicit `--agent` or an existing `default_agent` prevents the automatic default; it does not necessarily prevent plugin loading. If a tier model is unavailable, a primary agent may fall back to another available model, while a subagent using an explicitly selected tier can fail. OpenCode loads plugins asynchronously: a session may initially start in Build before the orchestrator is available. These behaviors are limitations, not a guarantee that every request uses the mapped model.
+
+Before injecting the plugin, the CLI conservatively scans inline configuration, system and user configuration, the target directory and ancestors, and **all** personal project overlays, rather than guessing OpenCode's project ID. An orchestrator found in an unrelated overlay can therefore suppress automatic integration for the current project; an existing matching plugin is left untouched. Unknown options, native `run`/`mini` subcommands, ambiguous directories, invalid configuration, installation failures or conflicts can also prevent injection and produce a warning while launch continues. The scanner is conservative, not a complete substitute for OpenCode's own configuration resolution.
+
+To revert automatic integration for one launch, use `axurion --no-orchestrator` or `axurion opencode --no-orchestrator` (also supported with `continue`/`resume`). This skips automatic installation and injection; it does **not** remove a plugin already configured by the user, delete cached files, or disable provider/model configuration. The original `opencode` fallback does not receive automatic Orchestrator injection. `axurion sync opencode` manages only the shared Axurion provider in legacy configuration: it does not install or share the plugin with direct OpenCode launches. Direct launches and existing plugins retain their own configuration.
 
 ## Configuration
 

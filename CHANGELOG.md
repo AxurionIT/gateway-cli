@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0-beta.9 — Orchestrator Kit experimental
+
+- Load the pinned Orchestrator Kit in Axurion OpenCode with Axurion model tiers and an opt-out flag.
+- Configure the Axurion provider for Axurion OpenCode launches without modifying the shared OpenCode configuration.
+- Preserve native configuration and session selections; document asynchronous loading and model fallback limitations.
+
 ## 1.2.0-beta.8 — Session & Configuration Management
 
 - Add native session resume shortcuts and persistent model and effort defaults.
