@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0-beta.6 — Axurion OpenCode
+
+- Prefer the Axurion OpenCode distribution with fallback to the original and report the selected version in doctor.
+- Install or update the distribution from verified fork release assets.
+- Fix the version message after a remote CLI update.
+
 ## 1.2.0-beta.5 — Session approval controls
 
 - Add an opt-in `--yolo` flag for session-scoped native approval bypass in supported harnesses, with warnings.
