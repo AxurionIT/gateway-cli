@@ -437,22 +437,38 @@ def native_resume(harness, arguments):
     return False
 
 
+def plugin_offset(raw):
+    """Find plugin only after a prefix of known global options."""
+    i = 0
+    while i < len(raw):
+        arg = raw[i]
+        if arg == 'plugin': return i
+        if arg == '--yolo':
+            i += 1
+        elif arg in ('--home', '--model', '--effort'):
+            i += 2
+        elif any(arg.startswith(option + '=') for option in ('--home', '--model', '--effort')):
+            i += 1
+        else:
+            break
+    return None
+
+
 def main(argv=None):
     raw = list(sys.argv[1:] if argv is None else argv)
-    # Let the upstream parser receive every token, including --help and --.
-    if raw and raw[0] == 'plugin':
+    offset = plugin_offset(raw)
+    if offset is not None:
+        # Validate only CLI-owned options; all tokens after plugin belong upstream.
+        build_parser().parse_args([*raw[:offset], 'plugin'])
         try:
             exe = HARNESSES['opencode'].detect()
             if not exe: raise CLIError('OpenCode não encontrado no PATH.')
-            return subprocess.call([exe, *raw])
+            status = subprocess.call([exe, *raw[offset:]])
+            return 128 - status if status < 0 else status
         except (CLIError, OSError) as e:
             print(f'Erro: {e}', file=sys.stderr); return 1
     args=build_parser().parse_args(raw); home=(args.home or app_home()).expanduser().resolve()
     try:
-        if args.cmd=='plugin':
-            exe = HARNESSES['opencode'].detect()
-            if not exe: raise CLIError('OpenCode não encontrado no PATH.')
-            return subprocess.call([exe, 'plugin', *args.args])
         if args.cmd=='_update_check':
             updater.background_worker(home,__version__,atomic); return 0
         if args.cmd not in ('update','_token'): updater.background(home,__version__,atomic)

@@ -32,6 +32,15 @@ class PluginDispatchTests(unittest.TestCase):
                 self.assertEqual(cli.main(['plugin', 'list']), 0)
                 run.assert_called_once_with([expected, 'plugin', 'list'])
 
+    def test_global_prefix_and_negative_status(self):
+        with patch('gateway_cli.cli.HARNESSES') as harnesses, \
+             patch('gateway_cli.cli.subprocess.call', return_value=-15) as run:
+            harnesses['opencode'].detect.return_value = '/fork'
+            args = ['--home=/somewhere', '--model', 'example', '--effort=high', '--yolo',
+                    'plugin', '--unknown', '--', '--help']
+            self.assertEqual(cli.main(args), 143)
+            run.assert_called_once_with(['/fork', 'plugin', '--unknown', '--', '--help'])
+
     def test_missing_executable(self):
         with patch('gateway_cli.cli.HARNESSES') as harnesses:
             harnesses['opencode'].detect.return_value = None
@@ -55,6 +64,28 @@ class PluginDispatchTests(unittest.TestCase):
                 self.assertEqual(json.loads(result.stdout), args)
                 self.assertEqual(result.stderr, 'upstream stderr\n')
                 self.assertFalse((root / 'unused').exists())
+
+
+    @unittest.skipIf(os.name == 'nt', 'POSIX signal and executable fixture')
+    def test_real_global_prefix_and_signal(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            fake = root / 'axurion-opencode'
+            fake.write_text('#!' + sys.executable + '\nimport json, os, signal, sys\nprint(json.dumps(sys.argv[1:]), flush=True)\nif "signal" in sys.argv: os.kill(os.getpid(), signal.SIGTERM)\nsys.exit(7)\n', encoding='utf-8')
+            fake.chmod(0o755)
+            env = os.environ.copy()
+            env.update(PATH=str(root) + os.pathsep + env.get('PATH', ''), AXURION_HOME=str(root / 'unused'))
+            for option in ('--help', '--unknown'):
+                result = subprocess.run([sys.executable, '-m', 'gateway_cli', '--home', str(root / 'home'),
+                                         'plugin', option], env=env, text=True, capture_output=True)
+                self.assertEqual(result.returncode, 7, result.stderr)
+                self.assertEqual(json.loads(result.stdout), ['plugin', option])
+                self.assertEqual(result.stderr, '')
+            result = subprocess.run([sys.executable, '-m', 'gateway_cli', 'plugin', 'signal'],
+                                    env=env, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 143, result.stderr)
+            self.assertEqual(json.loads(result.stdout), ['plugin', 'signal'])
+            self.assertFalse((root / 'home').exists())
 
 
 if __name__ == '__main__':
