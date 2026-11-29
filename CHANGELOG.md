@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.2.0-beta.6 — Axurion OpenCode
+## 1.2.0-beta.7 — Axurion OpenCode
 
 - Prefer the Axurion OpenCode distribution with fallback to the original and report the selected version in doctor.
 - Install or update the distribution from verified fork release assets.
