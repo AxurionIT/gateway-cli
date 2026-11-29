@@ -1,0 +1,61 @@
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from gateway_cli import cli
+
+
+class PluginDispatchTests(unittest.TestCase):
+    def test_passthrough_preserves_arguments_and_status(self):
+        for action in ('add', 'list', 'check', 'update', 'remove'):
+            with self.subTest(action=action), \
+                 patch('gateway_cli.cli.HARNESSES') as harnesses, \
+                 patch('gateway_cli.cli.subprocess.call', return_value=37) as run, \
+                 patch('gateway_cli.cli.updater.background', side_effect=AssertionError('updater called')), \
+                 patch('gateway_cli.cli.config', side_effect=AssertionError('config read')):
+                harnesses['opencode'].detect.return_value = '/bin/axurion-opencode'
+                args = ['plugin', action, '--model', 'a b', '--', '--standalone', '']
+                self.assertEqual(cli.main(args), 37)
+                run.assert_called_once_with(['/bin/axurion-opencode', *args])
+
+    def test_detect_prefers_fork_and_falls_back(self):
+        for available, expected in [({'axurion-opencode': '/fork', 'opencode': '/official'}, '/fork'),
+                                    ({'opencode': '/official'}, '/official')]:
+            with self.subTest(available=available), \
+                 patch('shutil.which', side_effect=lambda name: available.get(name)), \
+                 patch('gateway_cli.cli.subprocess.call', return_value=0) as run:
+                self.assertEqual(cli.main(['plugin', 'list']), 0)
+                run.assert_called_once_with([expected, 'plugin', 'list'])
+
+    def test_missing_executable(self):
+        with patch('gateway_cli.cli.HARNESSES') as harnesses:
+            harnesses['opencode'].detect.return_value = None
+            self.assertEqual(cli.main(['plugin', 'list']), 1)
+
+    @unittest.skipIf(os.name == 'nt', 'POSIX executable fixture; Windows process behavior requires native validation')
+    def test_real_process_arguments_streams_and_exit_codes(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            fake = root / 'axurion-opencode'
+            fake.write_text('#!' + sys.executable + '\nimport json, sys\nprint(json.dumps(sys.argv[1:]))\nprint("upstream stderr", file=sys.stderr)\nsys.exit(int(sys.argv[-1]))\n', encoding='utf-8')
+            fake.chmod(0o755)
+            env = os.environ.copy()
+            env.update(PATH=str(root), AXURION_HOME=str(root / 'unused'))
+            env.pop('AXURION_API_KEY', None)
+            for code in (0, 7, 42):
+                args = ['plugin', 'add', '--model', 'a b', '--', str(code)]
+                result = subprocess.run([sys.executable, '-m', 'gateway_cli', *args], env=env,
+                                        text=True, capture_output=True)
+                self.assertEqual(result.returncode, code, result.stderr)
+                self.assertEqual(json.loads(result.stdout), args)
+                self.assertEqual(result.stderr, 'upstream stderr\n')
+                self.assertFalse((root / 'unused').exists())
+
+
+if __name__ == '__main__':
+    unittest.main()
