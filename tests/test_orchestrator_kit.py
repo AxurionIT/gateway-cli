@@ -168,7 +168,12 @@ class OrchestratorKitTests(unittest.TestCase):
         link.create_system = 3
         link.external_attr = (stat.S_IFLNK | 0o777) << 16
         with zipfile.ZipFile(io.BytesIO(archive([("a\\b", "x")]))) as bundle:
-            self.assertEqual(bundle.namelist(), ["a\\b"])
+            entry = bundle.infolist()[0]
+            self.assertEqual(entry.orig_filename, "a\\b")
+            # Simulate ZipInfo's Windows normalization even when the test runs on POSIX.
+            entry.filename = "a/b"
+            with self.assertRaises(kit.InstallError):
+                kit._extract(bundle, self.root)
         for entries in [[("../escape", "x")], [("/absolute", "x")], [("a\\b", "x")], [("NUL.txt", "x")], [("A", "x"), ("a", "y")], [(link, "target")]]:
             with self.subTest(entries=entries), self.assertRaises(kit.InstallError):
                 self.install(archive(entries))

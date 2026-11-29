@@ -192,9 +192,10 @@ def _extract(bundle: zipfile.ZipFile, stage: Path) -> None:
     for entry in entries:
         name = entry.filename
         path = PurePosixPath(name)
+        # orig_filename retains backslashes that zipfile normalizes on Windows.
         # Reject Windows-special names too, so the same archive is safe on all platforms.
         parts = name.rstrip("/").split("/")
-        if (not name or name.startswith("/") or "\\" in name or
+        if (not name or name.startswith("/") or "\\" in entry.orig_filename or
                 any(part in {"", ".", ".."} or part.endswith((".", " ")) or
                     ":" in part or re.fullmatch(r"(?i)(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?", part)
                     for part in parts)):
