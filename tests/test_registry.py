@@ -22,7 +22,7 @@ class RegistryTests(unittest.TestCase):
             which.assert_called_once_with('axurion-opencode')
 
     def test_default_persists(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, patch.object(cli.updater, 'background'):
             home = Path(tmp)
             cli.save_config(home, {'base_url': 'https://example.com/v1', 'model': 'astra-coding', 'effort': 'medium', 'storage': 'env'})
             self.assertEqual(cli.main(['--home', tmp, 'default', 'pi']), 0)

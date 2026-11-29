@@ -99,6 +99,8 @@ axurion status
 axurion models
 ```
 
+After setup, `axurion model` and `axurion effort` show the saved defaults. Use `axurion model MODEL_ID` or `axurion effort high` to change them without setup or entering the API key. Valid effort levels are `low`, `medium`, `high`, `xhigh`, and `max`; actual support depends on the harness and model. An existing managed Codex profile is updated too; other harness provider integrations are not rewritten. These defaults apply to new launches, not necessarily resumed sessions.
+
 Setup makes no network calls and consumes no tokens. `status` and `models` query the catalog without inference; they do not prove that all models or tiers are available. `test` asks for confirmation before a single minimal inference (the provider's output limit is not guaranteed):
 
 ```sh
@@ -145,6 +147,22 @@ Session affinity depends on the gateway recognizing a native client session iden
 | `axurion update path/to/gateway-cli.pyz` | Update from a trusted local package                             | No               |
 
 `models`, `status`, and `usage` support `--json`. `setup` supports `--url`, `--model`, `--effort`, and `--storage`. Remote usage requires a separate management key, entered without echo and not persisted. Never share this key with agents; use local or private administration. The command aggregates only numeric success/failure counts, without exposing IDs that may contain secrets. The counters endpoint may not represent OAuth, all models, tokens, or quotas. The dashboard is the source for gateway metrics. `update` verifies downloaded release checksums, but does not validate an independent cryptographic signature. For pipx installations, update through pipx instead of using `update`.
+
+### Retomada de sessões
+
+```sh
+axurion continue                 # última sessão do harness padrão
+axurion resume                   # seletor nativo, quando disponível
+axurion resume ID                # sessão específica
+axurion codex continue           # última sessão do Codex
+axurion opencode continue        # última sessão do OpenCode
+axurion claude resume            # seletor do Claude Code
+axurion pi resume ID             # ID ou caminho aceito pelo Pi
+```
+
+O harness padrão é escolhido com `axurion default <harness>`; sem configuração anterior, é OpenCode. Codex usa `resume --last` ou `resume [ID]`; Claude usa `--continue` ou `--resume [ID]`; Pi usa `--continue`, `--resume` ou `--session ID`. O OpenCode v2 usa `--continue` ou `--session ID`; seu help informa que um ID inexistente pode criar uma sessão. Não há flag CLI para abrir diretamente o seletor do OpenCode: `axurion resume` abre a interface e orienta a usar `/sessions` (Ctrl+X, L). As opções disponíveis dependem da versão instalada e do diretório atual; consulte o help do harness.
+
+A retomada usa os dados nativos, sem armazenamento próprio da CLI. Nas formas reconhecidas, não são passados os padrões da CLI; o comportamento efetivo depende do harness. No Codex, a versão 0.172.0 restaura o provider salvo; a seleção de modelo e reasoning depende das configurações e overrides nativos. O perfil Axurion permanece ativo; consulte `codex resume --help` para overrides e observe que sessões já carregadas podem ignorá-los. No OpenCode, o modelo e a variante são restaurados pela sessão; overrides `--model` e `--effort` da CLI não são suportados para retomada na TUI. Use `/models` e os controles de variante na sessão. O OpenCode pode criar uma sessão para um ID inexistente, portanto iniciar o comando não prova que houve retomada. No Pi, provider e thinking são delegados à sessão nativa, mas não foram validados localmente; o override de effort não é suportado. No Claude, sintaxe nativa foi consultada, mas preservação de configurações e compatibilidade do gateway não foram verificadas. Retomar histórico não garante afinidade de roteamento. Argumentos nativos continuam acessíveis, por exemplo `axurion codex resume --last` ou `axurion opencode -- --continue`. Para garantir o reconhecimento como retomada, prefira os atalhos `continue`/`resume` imediatamente após o nome do harness; combinações nativas que começam por opções desconhecidas não são reconhecidas automaticamente.
 
 ## Credentials and security
 

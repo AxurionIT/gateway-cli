@@ -14,6 +14,7 @@ class HarnessIntegration(unittest.TestCase):
         self.home = Path(self.tmp.name) / 'axurion'
         self.env = patch.dict(os.environ, {'XDG_CONFIG_HOME': self.tmp.name, 'PI_CODING_AGENT_DIR': str(Path(self.tmp.name)/'pi'), 'AXURION_API_KEY':'test-secret'})
         self.env.start(); self.addCleanup(self.env.stop)
+        background=patch.object(cli.updater,'background'); background.start(); self.addCleanup(background.stop)
         cli.save_config(self.home, {'base_url':'https://example.org/v1','model':'astra-coding','effort':'medium','storage':'env'})
     def run_cli(self,*args): return cli.main(['--home',str(self.home),*args])
     def test_sync_preserves_and_launches_without_secret_in_args(self):

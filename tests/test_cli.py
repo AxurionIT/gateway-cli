@@ -34,7 +34,8 @@ class Tests(unittest.TestCase):
         self.tmp=tempfile.TemporaryDirectory(); self.root=Path(self.tmp.name); self.home=self.root/'app'; self.ch=self.root/'codex'; self.ch.mkdir(); self.base=self.ch/'config.toml'; self.base.write_text('model = "original"\n',encoding='utf-8')
         self.env=patch.dict(os.environ,{'CODEX_HOME':str(self.ch),'AXURION_HOME':str(self.home)},clear=False); self.env.start(); os.environ.pop('AXURION_API_KEY',None)
         self.c={'base_url':'https://ai.example.test/v1','model':'astra-coding','effort':'medium','storage':'file'}
-    def tearDown(self): self.env.stop(); self.tmp.cleanup()
+        self.background=patch('gateway_cli.cli.updater.background'); self.background.start()
+    def tearDown(self): self.background.stop(); self.env.stop(); self.tmp.cleanup()
     def out(self,*args):
         o,e=io.StringIO(),io.StringIO()
         with contextlib.redirect_stdout(o),contextlib.redirect_stderr(e): rc=cli.main(list(args))
@@ -60,6 +61,34 @@ class Tests(unittest.TestCase):
         (self.ch/'axurion.config.toml').write_text(cli.OLD_MARK+'\nmodel="old"\n'); cli.write_profile(self.home,self.c); self.assertEqual(len(list(self.ch.glob('*.bak'))),1)
     def test_file_storage_logout(self):
         cli.save_config(self.home,self.c); cli.store_key(self.home,'file','fake-key'); self.assertEqual(cli.get_key(self.home,self.c),'fake-key'); self.assertEqual(self.out('logout')[0],0); self.assertFalse((self.home/'gateway.key').exists())
+    def test_model_effort_defaults(self):
+        cli.save_config(self.home,dict(self.c,default_harness='codex')); cli.store_key(self.home,'file','fake-key'); cli.write_profile(self.home,self.c)
+        with patch('gateway_cli.cli.secret_prompt',side_effect=AssertionError('unexpected prompt')):
+            self.assertEqual(self.out('model')[1].strip(),'astra-coding')
+            self.assertEqual(self.out('model','new-model')[0],0)
+            self.assertEqual(self.out('effort','high')[0],0)
+            self.assertEqual(self.out('effort')[1].strip(),'high')
+        c=cli.config(self.home); self.assertEqual(c,dict(self.c,default_harness='codex',model='new-model',effort='high'))
+        self.assertEqual(cli.get_key(self.home,c),'fake-key')
+        profile=tomllib.loads((self.ch/'axurion.config.toml').read_text()); self.assertEqual(profile['model'],'new-model'); self.assertEqual(profile['model_reasoning_effort'],'high')
+        self.assertEqual(self.out('model','bad model')[0],1); self.assertEqual(cli.config(self.home),c)
+    def test_model_preserves_profile_auth_interpreter(self):
+        cli.save_config(self.home,self.c); cli.write_profile(self.home,self.c,python='/dedicated/python')
+        self.assertEqual(self.out('model','new-model')[0],0)
+        profile=tomllib.loads((self.ch/'axurion.config.toml').read_text())
+        self.assertEqual(profile['model_providers'][cli.PROVIDER]['auth']['command'],'/dedicated/python')
+    def test_model_restores_profile_if_config_write_fails(self):
+        cli.save_config(self.home,self.c); profile=cli.write_profile(self.home,self.c); original=profile.read_bytes()
+        with patch('gateway_cli.cli.save_config',side_effect=OSError('write failed')):
+            self.assertEqual(self.out('model','new-model')[0],1)
+        self.assertEqual(profile.read_bytes(),original); self.assertEqual(cli.config(self.home),self.c)
+    def test_model_without_profile_does_not_create_one(self):
+        cli.save_config(self.home,self.c)
+        self.assertEqual(self.out('model','new-model')[0],0)
+        self.assertFalse((self.ch/'axurion.config.toml').exists())
+    def test_model_refuses_unmanaged_profile(self):
+        cli.save_config(self.home,self.c); (self.ch/'axurion.config.toml').write_text('model="custom"')
+        self.assertEqual(self.out('model','new-model')[0],1); self.assertEqual(cli.config(self.home),self.c)
     def test_no_secret_config(self):
         cli.save_config(self.home,self.c); cli.store_key(self.home,'file','fake-key'); self.assertNotIn('fake-key',self.out('config')[1]); self.assertNotIn('fake-key',(self.home/'config.json').read_text())
     def test_env_storage(self):

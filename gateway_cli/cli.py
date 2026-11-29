@@ -159,7 +159,8 @@ def archive_path():
 def launcher_bin(home):
     return home/'bin' if os.name=='nt' else Path.home()/'.local/bin'
 
-def install_archive(home, source=None):
+def install_archive(home, source=None, preserve_launcher=False):
+    home=home.expanduser().resolve()
     src=Path(source).expanduser().resolve() if source else archive_path()
     if not src: raise CLIError('Use a distribuição gateway-cli.pyz para instalar/atualizar.')
     try:
@@ -178,13 +179,16 @@ def install_archive(home, source=None):
         content=f'#!/bin/sh\n{MARK}\nexec {shlex.quote(sys.executable)} {shlex.quote(str(target))} --home {shlex.quote(str(home))} "$@"\n'
     if launch.exists() and 'Managed by Axurion Gateway CLI' not in launch.read_text(encoding='utf-8',errors='replace'):
         raise CLIError(f'Comando existente não gerenciado: {launch}.')
+    encoded_target = str(target) if os.name == 'nt' else shlex.quote(str(target))
+    if preserve_launcher and launch.exists() and encoded_target not in launch.read_text(encoding='utf-8',errors='replace'):
+        raise CLIError(f'Comando existente aponta para outra instalação: {launch}. Use o instalador para trocar a instalação ativa.')
     if src!=target: atomic(target,src.read_bytes())
-    atomic(launch,content,0o700)
+    if not preserve_launcher or not launch.exists(): atomic(launch,content,0o700)
     return target,launch
 
 def helper_args(home):
     installed=home/'gateway-cli.pyz'
-    if not installed.exists() and archive_path(): install_archive(home)
+    if not installed.exists() and archive_path(): install_archive(home,preserve_launcher=True)
     return ([str(installed)] if installed.exists() else ['-m','gateway_cli'])+['--home',str(home),'_token']
 
 def check_profile(ch):
@@ -197,7 +201,7 @@ def check_profile(ch):
         raise CLIError('Perfil axurion existente não gerenciado. Preserve/renomeie-o antes de continuar.')
     return p
 
-def write_profile(home,c,ch=None):
+def write_profile(home,c,ch=None,python=None):
     ch=ch or codex_home(); p=check_profile(ch); ch.mkdir(parents=True,exist_ok=True)
     q=lambda v:json.dumps(str(v),ensure_ascii=False)
     args=', '.join(q(x) for x in helper_args(home))
@@ -214,7 +218,7 @@ wire_api = "responses"
 supports_websockets = false
 
 [model_providers.{PROVIDER}.auth]
-command = {q(sys.executable)}
+command = {q(python or sys.executable)}
 args = [{args}]
 timeout_ms = 5000
 refresh_interval_ms = 300000
@@ -372,24 +376,65 @@ def build_parser():
     p.add_argument('--yolo',action='store_true',help='Ativar aprovações automáticas nativas somente nesta sessão (reduz proteções).')
     sp=p.add_subparsers(dest='cmd')
     s=sp.add_parser('setup',help='Configurar URL, chave e perfil Codex'); s.add_argument('--url'); s.add_argument('--model'); s.add_argument('--effort',choices=EFFORTS); s.add_argument('--storage',choices=('keyring','file','env'))
-    s=sp.add_parser('install',help='Instalar launcher ou integrar harness'); s.add_argument('harness',nargs='?',choices=tuple(HARNESSES)); s.add_argument('--all',action='store_true'); s.add_argument('--setup',action='store_true'); s.add_argument('--storage',choices=('keyring','file','env'))
+    s=sp.add_parser('install',help='Instalar launcher ou integrar harness'); s.add_argument('harness',nargs='?',choices=tuple(HARNESSES)); s.add_argument('--all',action='store_true'); s.add_argument('--setup',action='store_true'); s.add_argument('--storage',choices=('keyring','file','env')); s.add_argument('--refresh-launcher',action='store_true',help=argparse.SUPPRESS)
     s=sp.add_parser('default',help='Mostrar ou alterar harness padrão'); s.add_argument('harness',nargs='?',choices=tuple(HARNESSES))
     sp.add_parser('harnesses',help='Detectar harnesses no PATH')
+    s=sp.add_parser('model',help='Mostrar ou alterar modelo padrão'); s.add_argument('value',nargs='?')
+    s=sp.add_parser('effort',help='Mostrar ou alterar reasoning padrão'); s.add_argument('value',nargs='?',choices=EFFORTS)
     sp.add_parser('install-opencode',help='Instalar ou atualizar Axurion OpenCode a partir das releases do fork')
+    sp.add_parser('continue',help='Retomar a última sessão do harness padrão')
+    s=sp.add_parser('resume',help='Selecionar ou retomar sessão do harness padrão'); s.add_argument('session_id',nargs='?')
     for command in ('sync', 'uninstall'):
         s=sp.add_parser(command); s.add_argument('harness',nargs='?',choices=tuple(HARNESSES))
     for name in ('opencode', 'pi', 'claude'):
-        s=sp.add_parser(name); s.add_argument('--model',default=argparse.SUPPRESS); s.add_argument('--effort',choices=EFFORTS,default=argparse.SUPPRESS); s.add_argument('--yolo',action='store_true',default=argparse.SUPPRESS,help='Ativar aprovações automáticas nativas nesta sessão.'); s.add_argument('args',nargs=argparse.REMAINDER)
+        s=sp.add_parser(name,description='Iniciar harness; use continue ou resume [ID] para retomada nativa.'); s.add_argument('--model',default=argparse.SUPPRESS); s.add_argument('--effort',choices=EFFORTS,default=argparse.SUPPRESS); s.add_argument('--yolo',action='store_true',default=argparse.SUPPRESS,help='Ativar aprovações automáticas nativas nesta sessão.'); s.add_argument('args',nargs=argparse.REMAINDER)
     sp.add_parser('login',help='Cadastrar ou trocar chave local'); sp.add_parser('logout',help='Remover chave armazenada'); sp.add_parser('config',help='Mostrar configuração sem segredos'); sp.add_parser('doctor',help='Diagnóstico local sem rede').add_argument('harness',nargs='?',choices=tuple(HARNESSES)); sp.add_parser('dashboard',help='Abrir painel do gateway'); sp.add_parser('profile',help='Recriar perfil Codex gerenciado'); sp.add_parser('_token',help=argparse.SUPPRESS)
     for name in ('models','status','usage'):
         s=sp.add_parser(name,help={'models':'Listar modelos sem inferência','status':'Testar autenticação/conectividade sem inferência','usage':'Mostrar consumo local e link do painel'}[name]); s.add_argument('--json',action='store_true')
         if name=='usage': s.add_argument('--server',action='store_true',help='Consultar contadores remotos com management key (opcional)')
     s=sp.add_parser('test',help='Teste de inferência explícito (consome cota)'); s.add_argument('--model'); s.add_argument('--effort',choices=EFFORTS); s.add_argument('--yes',action='store_true'); s.add_argument('--protocol',choices=('chat','responses'),default='responses')
-    s=sp.add_parser('codex',help='Abrir Codex com perfil Axurion'); s.add_argument('--effort',choices=EFFORTS,default=argparse.SUPPRESS); s.add_argument('--model',default=argparse.SUPPRESS); s.add_argument('--yolo',action='store_true',default=argparse.SUPPRESS,help='Ativar aprovações automáticas nativas nesta sessão.'); s.add_argument('args',nargs=argparse.REMAINDER)
+    s=sp.add_parser('codex',help='Abrir Codex com perfil Axurion',description='Iniciar Codex; use continue ou resume [ID] para retomada nativa.'); s.add_argument('--effort',choices=EFFORTS,default=argparse.SUPPRESS); s.add_argument('--model',default=argparse.SUPPRESS); s.add_argument('--yolo',action='store_true',default=argparse.SUPPRESS,help='Ativar aprovações automáticas nativas nesta sessão.'); s.add_argument('args',nargs=argparse.REMAINDER)
     s=sp.add_parser('update',help='Atualizar a CLI'); s.add_argument('package',type=Path,nargs='?')
     g=s.add_mutually_exclusive_group(); g.add_argument('--check',action='store_true'); g.add_argument('--beta',action='store_true'); g.add_argument('--version',dest='tag'); g.add_argument('--rollback',action='store_true')
     sp.add_parser('_update_check',help=argparse.SUPPRESS)
     return p
+
+def native_resume(harness, arguments):
+    # Recognize only options whose arity is known; an unknown option may consume
+    # the next token, so guessing past it could mistake a value for a flag.
+    values = {
+        'codex': {'-c', '--config', '-m', '--model', '-p', '--profile', '-C', '--cd', '-s', '--sandbox', '-a', '--ask-for-approval', '--enable', '--disable', '--remote', '--remote-auth-token-env', '--local-provider', '--add-dir'},
+        'opencode': {'--server', '--prompt', '--log-level'},
+        'pi': {'--provider', '--model', '--thinking', '--mode', '--session-dir', '--agent-dir', '--system-prompt', '--append-system-prompt', '-e', '--extension'},
+        'claude': {'--model', '--effort', '--system-prompt', '--append-system-prompt', '--settings', '--permission-mode', '--session-id', '--agent', '-n', '--name'},
+    }
+    switches = {
+        'codex': {'--search', '--oss', '--no-alt-screen', '--no-daemon', '--strict-config', '--worktree', '--dangerously-bypass-approvals-and-sandbox'},
+        'opencode': {'--standalone', '--auto', '--print-logs'},
+        'pi': {'--print', '-p', '--offline', '--no-extensions', '-ne'},
+        'claude': {'--print', '-p', '--verbose', '--bare', '--dangerously-skip-permissions', '--fork-session'},
+    }
+    flags = {'opencode': {'--continue', '-c', '--session', '-s'},
+             'pi': {'--continue', '-c', '--resume', '-r', '--session'},
+             'claude': {'--continue', '-c', '--resume', '-r'}}
+    i = 0
+    while i < len(arguments):
+        arg = arguments[i]
+        if arg == '--': break
+        if harness == 'codex' and arg == 'resume': return True
+        option = arg.split('=', 1)[0]
+        if option in flags.get(harness, set()):
+            if option in ('--session', '-s'):
+                return '=' in arg and bool(arg.split('=', 1)[1]) or i + 1 < len(arguments) and not arguments[i + 1].startswith('-')
+            return True
+        if option in values[harness]:
+            if '=' not in arg:
+                if i + 1 >= len(arguments): break
+                i += 1
+        elif option not in switches[harness]: break
+        i += 1
+    return False
+
 
 def main(argv=None):
     args=build_parser().parse_args(argv); home=(args.home or app_home()).expanduser().resolve()
@@ -398,7 +443,20 @@ def main(argv=None):
             updater.background_worker(home,__version__,atomic); return 0
         if args.cmd not in ('update','_token'): updater.background(home,__version__,atomic)
         if args.cmd=='install' and not args.harness and not args.all:
-            _,launch=install_archive(home); print(f'Comando instalado: {launch}\nSe necessário, adicione {launch.parent} ao PATH do usuário.')
+            _,launch=install_archive(home,preserve_launcher=not args.refresh_launcher); print(f'Comando instalado: {launch}\nSe necessário, adicione {launch.parent} ao PATH do usuário.')
+            if args.refresh_launcher:
+                profile=codex_home()/'axurion.config.toml'
+                if profile.exists():
+                    text=profile.read_text(encoding='utf-8')
+                    if text.startswith((MARK,OLD_MARK)):
+                        try: auth=tomllib.loads(text)['model_providers'][PROVIDER]['auth']
+                        except (ValueError,KeyError,TypeError): auth={}
+                        if any(Path(value).resolve()==home for value in auth.get('args',[]) if isinstance(value,str)):
+                            command=json.dumps(str(sys.executable),ensure_ascii=False)
+                            section=f'[model_providers.{PROVIDER}.auth]'
+                            head,separator,tail=text.partition(section)
+                            updated=head+separator+re.sub(r'(?m)^(\s*command\s*=\s*).+$',lambda match: match.group(1)+command,tail,count=1) if separator else text
+                            if updated != text: atomic(profile,updated)
             if args.setup: setup(home,argparse.Namespace(url=None,model=None,effort=None,storage=args.storage))
             return 0
         if args.cmd=='update':
@@ -426,11 +484,14 @@ def main(argv=None):
                     with zipfile.ZipFile(candidate) as z:
                         if z.testzip() is not None or not {'__main__.py','gateway_cli/cli.py','gateway_cli/__init__.py'}.issubset(z.namelist()): raise CLIError('Pacote Axurion inválido.')
                 except (OSError,zipfile.BadZipFile): raise CLIError('Pacote Axurion inválido.') from None
-                # Keep the last working archive before replacing it.
+                # Preserve the previous rollback target if installation fails.
+                old_backup=backup.read_bytes() if backup.exists() else None
                 if previous is not None: atomic(backup,previous)
-                try: _,launch=install_archive(home,candidate)
+                try: _,launch=install_archive(home,candidate,preserve_launcher=True)
                 except Exception:
                     if previous is not None: atomic(target,previous)
+                    if old_backup is None: backup.unlink(missing_ok=True)
+                    else: atomic(backup,old_backup)
                     raise
             with zipfile.ZipFile(target) as z:
                 match=re.search(r"__version__\s*=\s*['\"]([^'\"]+)",z.read('gateway_cli/__init__.py').decode('utf-8'))
@@ -471,6 +532,22 @@ def main(argv=None):
                 c['default_harness']=args.harness; save_config(home,c)
             print(c.get('default_harness','opencode'))
             return 0
+        if args.cmd in ('model','effort'):
+            if args.value is not None:
+                c[args.cmd]=valid_model(args.value) if args.cmd=='model' else args.value
+                profile=codex_home()/'axurion.config.toml'
+                previous=profile.read_bytes() if profile.exists() else None
+                if previous is not None:
+                    check_profile(codex_home())
+                    try: python=tomllib.loads(previous.decode('utf-8'))['model_providers'][PROVIDER]['auth']['command']
+                    except (ValueError,KeyError,TypeError,UnicodeDecodeError): raise CLIError('Perfil Codex gerenciado inválido; execute axurion profile para corrigir.') from None
+                    if not isinstance(python,str): raise CLIError('Interpretador do perfil Codex inválido.')
+                    write_profile(home,c,python=python)
+                try: save_config(home,c)
+                except (OSError,CLIError):
+                    if previous is not None: atomic(profile,previous)
+                    raise
+            print(c[args.cmd]); return 0
         if args.cmd=='_token': sys.stdout.write(get_key(home,c)); return 0
         if args.cmd=='config': print(json.dumps(c,indent=2,ensure_ascii=False)); return 0
         if args.cmd=='profile': print(write_profile(home,c)); return 0
@@ -519,14 +596,28 @@ def main(argv=None):
                 except (CLIError, OSError, ValueError) as e:
                     failed=True; print(f'{adapter.display_name}: {e}',file=sys.stderr)
             return int(failed)
-        selected = args.cmd or c.get('default_harness','opencode')
+        selected = c.get('default_harness','opencode') if args.cmd in (None,'continue','resume') else args.cmd
         if selected in ('opencode','pi','claude','codex'):
-            rest=list(getattr(args,'args',[]))
-            # REMAINDER captures options after a native positional argument (e.g. resume).
+            rest=([args.cmd] + ([args.session_id] if args.session_id else []) if args.cmd == 'resume' else
+                  ['continue'] if args.cmd == 'continue' else list(getattr(args,'args',[])))
+            # Strip wrapper permission flag before recognizing simplified resume forms.
             boundary=rest.index('--') if '--' in rest else len(rest)
             before=rest[:boundary]; yolo=args.yolo or '--yolo' in before
             rest=[x for x in before if x != '--yolo'] + rest[boundary:]
+            resume = bool(rest and rest[0] in ('continue','resume'))
+            if resume:
+                action=rest[0]; session=rest[1] if action == 'resume' and len(rest)>1 and not rest[1].startswith('-') else None
+                extra=rest[2:] if session else rest[1:]
+                if selected == 'codex': rest=['resume', *(['--last'] if action == 'continue' and '--last' not in extra else [session] if session else []), *extra]
+                elif selected == 'opencode':
+                    if action == 'resume' and not session:
+                        print('OpenCode: abra /sessions na interface para selecionar uma sessão.',file=sys.stderr)
+                        rest=extra
+                    else: rest=(['--continue'] if action == 'continue' else ['--session',session])+extra
+                elif selected == 'pi': rest=(['--continue'] if action == 'continue' else ['--session',session] if session else ['--resume'])+extra
+                else: rest=(['--continue'] if action == 'continue' else ['--resume',session] if session else ['--resume'])+extra
             if rest[:1]==['--']: rest=rest[1:]
+            resume = resume or native_resume(selected, rest)
             if yolo and selected=='pi': raise CLIError('Pi: --yolo não é suportado; não há opção nativa equivalente verificada.')
             flags={'opencode':'--auto','codex':'--dangerously-bypass-approvals-and-sandbox','claude':'--dangerously-skip-permissions'}
             if yolo:
@@ -539,13 +630,16 @@ def main(argv=None):
                 exe=adapter.detect()
                 if not exe: raise CLIError(f'{adapter.display_name} não encontrado; nenhum outro harness foi iniciado.')
             model=valid_model(args.model or c['model']); effort=args.effort or c['effort']
+            if selected == 'opencode' and resume and (args.effort or args.model):
+                raise CLIError('OpenCode: selecione modelo e variante na sessão com /models; overrides pela CLI não são suportados na retomada.')
             if selected == 'pi':
                 if args.effort: raise CLIError('Pi: níveis de reasoning não foram verificados; omita --effort para iniciar sem thinking.')
-                print('Pi: thinking desativado; roteamento por effort não está verificado.', file=sys.stderr)
-                command=[exe,'--provider','axurion','--model',model,'--thinking','off',*rest]
+                if not resume: print('Pi: thinking desativado; roteamento por effort não está verificado.', file=sys.stderr)
+                command=([exe, *(['--model',args.model] if args.model else []), *rest] if resume else
+                         [exe,'--provider','axurion','--model',model,'--thinking','off',*rest])
             elif selected == 'claude':
-                if not model.lower().startswith('claude-'): raise CLIError('Claude Code exige um ID de modelo Claude explícito; compatibilidade do gateway não verificada.')
-                command=adapter.command(exe,model,effort,rest)
+                if (not resume or args.model) and not model.lower().startswith('claude-'): raise CLIError('Claude Code exige um ID de modelo Claude explícito; compatibilidade do gateway não verificada.')
+                command=([exe, *(['--model',model] if args.model else []), *(['--effort',effort] if args.effort else []), *rest] if resume else adapter.command(exe,model,effort,rest))
             else: command=adapter.command(exe,model,effort,rest)
             if not adapter.configured(home):
                 if not sys.stdin.isatty() or input(f'Configurar integração {adapter.display_name} agora? [S/n] ').strip().lower() not in ('', 's', 'sim', 'y', 'yes'):
@@ -563,24 +657,23 @@ def main(argv=None):
                 env.pop('ANTHROPIC_API_KEY',None)
             else: env['AXURION_API_KEY']=key
 
-            if selected == 'opencode':
+            if selected == 'opencode' and (not resume or args.model or args.effort):
                 overrides = json.loads(
                     env.get('OPENCODE_CONFIG_CONTENT') or '{}'
                 )
 
-                overrides['model'] = f'axurion/{model}'
+                if not resume or args.model:
+                    overrides['model'] = f'axurion/{model}'
 
-                model_config = (
-                    overrides
-                    .setdefault('providers', {})
-                    .setdefault('axurion', {})
-                    .setdefault('models', {})
-                    .setdefault(model, {})
-                )
-
-                model_config.setdefault('body', {})[
-                    'reasoning_effort'
-                ] = effort
+                if not resume or args.effort:
+                    model_config = (
+                        overrides
+                        .setdefault('providers', {})
+                        .setdefault('axurion', {})
+                        .setdefault('models', {})
+                        .setdefault(model, {})
+                    )
+                    model_config.setdefault('body', {})['reasoning_effort'] = effort
 
                 env['OPENCODE_CONFIG_CONTENT'] = json.dumps(overrides)
             if yolo:
@@ -595,6 +688,9 @@ def main(argv=None):
             # Prevent accidental alternate profile/provider overrides by normal options; advanced Codex flags are user's responsibility.
             if not (codex_home()/'axurion.config.toml').exists(): write_profile(home,c)
             if yolo: print('Aviso: YOLO ativo — aprovações e sandbox do Codex desabilitados; restrições externas permanecem aplicáveis.',file=sys.stderr)
+            if resume:
+                overrides=([ '-c',f'model_reasoning_effort="{effort}"'] if args.effort else []) + (['-m',valid_model(args.model)] if args.model else [])
+                return subprocess.call([exe,'--profile','axurion',*overrides,*rest])
             return subprocess.call([exe,'--profile','axurion','-c',f'model_reasoning_effort="{effort}"','-m',valid_model(args.model or c['model']),*rest])
         if args.cmd in ('models','status'):
             result,ms=request(c,key,'/models'); ids=model_ids(result)

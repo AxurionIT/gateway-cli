@@ -40,25 +40,28 @@ print('SHA-256 verificado.')
 PY
   fi
   runtime="$PYTHON"
-  if ! $offline; then
-    venv="${XDG_DATA_HOME:-$HOME/.local/share}/axurion-cli/venv"
+  venv="${XDG_DATA_HOME:-$HOME/.local/share}/axurion-cli/venv"
+  if $offline && [[ -x "$venv/bin/python" ]] && "$venv/bin/python" -c 'import sys; sys.exit(0 if sys.version_info >= (3,11) else 1)'; then
+    runtime="$venv/bin/python"
+  elif ! $offline; then
     "$PYTHON" -m venv "$venv"
     runtime="$venv/bin/python"
     if ! "$runtime" -m pip install 'keyring>=25,<26'; then
       echo 'Keyring indisponível; será oferecida uma alternativa local.' >&2
     fi
   fi
+  install_args=(install --refresh-launcher)
   if $setup; then
     if [[ -t 0 ]]; then
-      "$runtime" "$package" install --setup
+      "$runtime" "$package" "${install_args[@]}" --setup
     elif ( : </dev/tty ) 2>/dev/null; then
-      "$runtime" "$package" install --setup </dev/tty
+      "$runtime" "$package" "${install_args[@]}" --setup </dev/tty
     else
-      "$runtime" "$package" install
+      "$runtime" "$package" "${install_args[@]}"
       echo 'Sem terminal interativo. Execute axurion setup depois.'
     fi
   else
-    "$runtime" "$package" install
+    "$runtime" "$package" "${install_args[@]}"
   fi
 )
 main "$@"

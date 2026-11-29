@@ -28,8 +28,13 @@ try {
         if ($Expected -notmatch '^[a-fA-F0-9]{64}$' -or $Actual -ne $Expected) { throw 'SHA-256 inválido: instalação interrompida.' }
         Write-Host 'SHA-256 verificado.'
     }
-    if (-not $Offline) {
-        $Venv = Join-Path $env:LOCALAPPDATA 'AxurionCliRuntime/venv'
+    $Venv = Join-Path $env:LOCALAPPDATA 'AxurionCliRuntime/venv'
+    $VenvPython = Join-Path $Venv 'Scripts/python.exe'
+    if ($Offline -and (Test-Path $VenvPython)) {
+        & $VenvPython -c 'import sys; sys.exit(0 if sys.version_info >= (3,11) else 1)'
+        if ($LASTEXITCODE -eq 0) { $Python = $VenvPython; $Prefix = @() }
+    }
+    elseif (-not $Offline) {
         & $Python @Prefix -m venv $Venv
         if ($LASTEXITCODE -ne 0) { throw 'Falha na criação do ambiente Python.' }
         $Python = Join-Path $Venv 'Scripts/python.exe'
@@ -38,6 +43,7 @@ try {
         if ($LASTEXITCODE -ne 0) { Write-Warning 'Keyring indisponível; será oferecida uma alternativa local.' }
     }
     $InstallArgs = @('install')
+    $InstallArgs += '--refresh-launcher'
     if (-not $NoSetup) { $InstallArgs += '--setup' }
     & $Python @Prefix $Package @InstallArgs
     if ($LASTEXITCODE -ne 0) { throw 'Falha na instalação ou configuração.' }
