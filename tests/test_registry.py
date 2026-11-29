@@ -19,7 +19,7 @@ class RegistryTests(unittest.TestCase):
     def test_detection(self):
         with patch('gateway_cli.harnesses.base.shutil.which', return_value='/bin/opencode') as which:
             self.assertEqual(HARNESSES['opencode'].detect(), '/bin/opencode')
-            which.assert_called_once_with('opencode')
+            which.assert_called_once_with('axurion-opencode')
 
     def test_default_persists(self):
         with tempfile.TemporaryDirectory() as tmp:

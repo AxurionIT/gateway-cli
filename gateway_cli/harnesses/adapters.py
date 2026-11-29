@@ -1,5 +1,6 @@
 """Harness integration using native configuration, without persisted secrets."""
 import os
+import shutil
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
@@ -22,6 +23,7 @@ class Adapter(Harness):
     def uninstall(self, home, atomic): raise NotImplementedError
 
 class OpenCode(Adapter):
+    def detect(self): return shutil.which("axurion-opencode") or super().detect()
     def path(self):
         base = Path(os.environ.get('XDG_CONFIG_HOME', Path.home()/'.config'))/'opencode'
         json_path, jsonc_path = base/'opencode.json', base/'opencode.jsonc'

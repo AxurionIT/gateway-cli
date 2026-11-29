@@ -20,7 +20,7 @@ import zipfile
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
-from . import __version__, updater
+from . import __version__, updater, opencode_install
 from .core.model_registry import parse_catalogue
 from .harnesses import HARNESSES
 
@@ -375,6 +375,7 @@ def build_parser():
     s=sp.add_parser('install',help='Instalar launcher ou integrar harness'); s.add_argument('harness',nargs='?',choices=tuple(HARNESSES)); s.add_argument('--all',action='store_true'); s.add_argument('--setup',action='store_true'); s.add_argument('--storage',choices=('keyring','file','env'))
     s=sp.add_parser('default',help='Mostrar ou alterar harness padrão'); s.add_argument('harness',nargs='?',choices=tuple(HARNESSES))
     sp.add_parser('harnesses',help='Detectar harnesses no PATH')
+    sp.add_parser('install-opencode',help='Instalar ou atualizar Axurion OpenCode a partir das releases do fork')
     for command in ('sync', 'uninstall'):
         s=sp.add_parser(command); s.add_argument('harness',nargs='?',choices=tuple(HARNESSES))
     for name in ('opencode', 'pi', 'claude'):
@@ -437,13 +438,23 @@ def main(argv=None):
             elif match: state['channel']=updater.channel(match.group(1))
             state.pop('available',None); state.pop('checked_at',None); atomic(home/'update.json',json.dumps(state,indent=2))
             print(f'Pacote atualizado: {launch} -- version: {match.group(1) if match else "unknown"}'); return 0
+        if args.cmd=='install-opencode':
+            path,tag=opencode_install.install(home,launcher_bin(home))
+            print(f'Axurion OpenCode instalado: {path} ({tag}). Adicione {path.parent} ao PATH se necessário.')
+            return 0
         if args.cmd=='setup': setup(home,args); return 0
         if args.cmd=='doctor':
             print(f'Python: {sys.version.split()[0]}\nConfiguração: {home}\nCofre disponível: {"sim" if keyring_backend() else "não"}')
             for name, adapter in HARNESSES.items():
                 if args.harness and name != args.harness: continue
                 configured = (codex_home()/'axurion.config.toml').is_file() if name == 'codex' else adapter.configured(home)
-                print(f'{adapter.display_name}: {adapter.detect() or "não encontrado"}; integração: {"configurada" if configured else "ausente"}')
+                exe = adapter.detect()
+                print(f'{adapter.display_name}: {exe or "não encontrado"}; integração: {"configurada" if configured else "ausente"}')
+                if name == 'opencode' and exe:
+                    try:
+                        result=subprocess.run([exe,'--version'],capture_output=True,text=True,timeout=5)
+                        print(f'  Executável selecionado: {"Axurion" if Path(exe).name.lower().startswith("axurion-opencode") else "OpenCode original (fallback)"}; versão: {result.stdout.strip() if result.returncode == 0 else "indisponível"}')
+                    except (OSError,subprocess.TimeoutExpired): print('  Versão: indisponível')
             if not (home/'config.json').exists(): print('Execute axurion setup.'); return 0
             c=config(home); print(f'URL: {c["base_url"]}\nPerfil: {codex_home()/"axurion.config.toml"}')
             try: get_key(home,c); print('Chave: disponível')
@@ -545,6 +556,8 @@ def main(argv=None):
                 adapter.sync(home,c,models,atomic)
                 if not adapter.configured(home): raise CLIError('Integração não pôde ser configurada.')
             env=os.environ.copy(); key=get_key(home,c)
+            if selected == 'opencode' and Path(exe).name.lower().startswith('axurion-opencode'):
+                env['OPENCODE_DISABLE_AUTOUPDATE']='1'
             if selected == 'claude':
                 env['ANTHROPIC_BASE_URL']=adapter.base_url(c['base_url']); env['ANTHROPIC_AUTH_TOKEN']=key
                 env.pop('ANTHROPIC_API_KEY',None)
@@ -605,6 +618,6 @@ def main(argv=None):
             u=result.get('usage') or {}; print(f'Inferência respondeu ({ms} ms); modelo virtual: {model}; reasoning: {effort}; tokens reportados: {u.get("total_tokens","indisponível")}. Confira modelo real no painel.')
             return 0
         return 2
-    except (CLIError,OSError,ValueError,urllib.error.URLError) as e:
+    except (CLIError,OSError,ValueError,urllib.error.URLError,subprocess.TimeoutExpired,zipfile.BadZipFile) as e:
         print(f'Erro: {e}',file=sys.stderr); return 1
     except (KeyboardInterrupt,EOFError): print('\nCancelado.',file=sys.stderr); return 130

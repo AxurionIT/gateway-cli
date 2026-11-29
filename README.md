@@ -83,6 +83,12 @@ On Windows, use `py -3 gateway-cli.pyz install --setup`. If no vault is availabl
 
 Another option for developers: run `pipx install '.[secure]'` in the source folder, followed by `axurion setup` (pipx maintains the Python environment).
 
+### Axurion OpenCode
+
+Run `axurion install-opencode` to install or update the customized OpenCode binary from the latest stable Axurion fork release. The release archive is checked against its SHA-256 file (from the same release, not an independent signature). The executable is installed alongside the Gateway CLI as `axurion-opencode`; add that directory to PATH. No existing `opencode` executable is replaced. If there is no published fork release yet, installation reports an error and leaves existing binaries untouched.
+
+When OpenCode is the selected harness, both `axurion` and `axurion opencode` prefer `axurion-opencode` from PATH and fall back to `opencode`. `axurion doctor opencode` reports the chosen executable and version. Existing OpenCode configuration and data are shared; the customized binary disables OpenCode's automatic updater when launched by the Gateway CLI so updates are managed with `axurion install-opencode`.
+
 ## Configuration
 
 The default is `https://ai.axurion.com.br/v1`. To use a local gateway, provide its loopback URL during setup, for example `http://127.0.0.1:8317/v1`. HTTPS is required outside loopback. Installation does not create domains or change DNS, VPNs, certificates, or firewall settings. The default remote URL has not been verified in this environment.
