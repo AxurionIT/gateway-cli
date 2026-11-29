@@ -431,11 +431,10 @@ def main(argv=None):
                 except Exception:
                     if previous is not None: atomic(target,previous)
                     raise
+            with zipfile.ZipFile(target) as z:
+                match=re.search(r"__version__\s*=\s*['\"]([^'\"]+)",z.read('gateway_cli/__init__.py').decode('utf-8'))
             if not args.package and not args.rollback: state['channel']=updater.channel(tag)
-            else:
-                with zipfile.ZipFile(target) as z:
-                    match=re.search(r"__version__\s*=\s*['\"]([^'\"]+)",z.read('gateway_cli/__init__.py').decode('utf-8'))
-                    if match: state['channel']=updater.channel(match.group(1))
+            elif match: state['channel']=updater.channel(match.group(1))
             state.pop('available',None); state.pop('checked_at',None); atomic(home/'update.json',json.dumps(state,indent=2))
             print(f'Pacote atualizado: {launch} -- version: {match.group(1) if match else "unknown"}'); return 0
         if args.cmd=='setup': setup(home,args); return 0
