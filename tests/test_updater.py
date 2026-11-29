@@ -33,12 +33,13 @@ class UpdaterTests(unittest.TestCase):
             with self.assertRaises(ValueError): updater.package(release('v1.3.0'))
     def test_install_and_rollback_preserve_config(self):
         with tempfile.TemporaryDirectory() as d:
-            home=Path(d)/'home'; home.mkdir(); (home/'gateway-cli.pyz').write_bytes(archive('1.2.0-beta.3')); (home/'config.json').write_text('unchanged')
+            old=archive('1.2.0-beta.3')
+            home=Path(d)/'home'; home.mkdir(); (home/'gateway-cli.pyz').write_bytes(old); (home/'config.json').write_text('unchanged')
             with patch.object(cli,'launcher_bin',return_value=Path(d)/'bin'), patch.object(updater,'releases',return_value=[release('v1.3.0-beta.1',True)]), patch.object(updater,'package',return_value=archive('1.3.0-beta.1')):
                 self.assertEqual(cli.main(['--home',str(home),'update']),0)
                 self.assertEqual(json.loads((home/'update.json').read_text())['channel'],'beta')
                 self.assertEqual(cli.main(['--home',str(home),'update','--rollback']),0)
-                self.assertEqual((home/'gateway-cli.pyz').read_bytes(),archive('1.2.0-beta.3'))
+                self.assertEqual((home/'gateway-cli.pyz').read_bytes(),old)
                 self.assertEqual((home/'config.json').read_text(),'unchanged')
     def test_background_throttle_and_disable(self):
         with tempfile.TemporaryDirectory() as d:
