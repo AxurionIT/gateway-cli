@@ -6,6 +6,7 @@
 - Design shared registry, persistence, locking, backup and rollback infrastructure with cross-platform, non-destructive operations that preserve user configuration.
 - Record plugin-origin resources as read-only (`origin: plugin`); their lifecycle belongs exclusively to the native harness plugin mechanism.
 - Coordinate OpenCode boundaries with the Axurion OpenCode maintainer; do not duplicate plugin management.
+- `axurion mcp` is a direct OpenCode passthrough, not a cross-harness MCP manager; OpenCode owns its configuration and lifecycle.
 - Skills and MCP MVP implementation remains pending separate approval. This entry does not implement either manager.
 
 ```mermaid
