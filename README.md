@@ -89,6 +89,10 @@ Run `axurion install-opencode` to install or update the customized OpenCode bina
 
 When OpenCode is the selected harness, both `axurion` and `axurion opencode` prefer `axurion-opencode` from PATH and fall back to `opencode`. `axurion doctor opencode` reports the chosen executable and version. Existing OpenCode configuration and data are shared; the customized binary disables OpenCode's automatic updater when launched by the Gateway CLI so updates are managed with `axurion install-opencode`.
 
+### OpenCode plugins
+
+Use `axurion plugin add ...`, `axurion plugin list`, `axurion plugin check ...`, `axurion plugin update ...`, or `axurion plugin remove ...` to forward directly to the native OpenCode plugin command. All tokens after `plugin`, including `--help`, `--`, and unknown options, are passed unchanged to the upstream command, along with the standard streams and normal exit status. Known global options before `plugin` (`--home`, `--model`, `--effort`, and `--yolo`) are consumed by the CLI, not forwarded. On POSIX, an upstream process terminated by a signal produces exit code 128 plus the signal number. The CLI prefers `axurion-opencode` on PATH and falls back to `opencode`; the selected executable must support the requested plugin command. This path does not require Gateway setup or start an AI session, fetch a model catalog, inject `--standalone`, or add a Gateway API key. Existing environment variables are inherited unchanged. It does not replace either executable. Use `axurion plugin ...`, not `axurion opencode plugin ...`, for this direct path.
+
 ## Configuration
 
 The default is `https://ai.axurion.com.br/v1`. To use a local gateway, provide its loopback URL during setup, for example `http://127.0.0.1:8317/v1`. HTTPS is required outside loopback. Installation does not create domains or change DNS, VPNs, certificates, or firewall settings. The default remote URL has not been verified in this environment.

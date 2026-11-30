@@ -382,6 +382,7 @@ def build_parser():
     s=sp.add_parser('model',help='Mostrar ou alterar modelo padrão'); s.add_argument('value',nargs='?')
     s=sp.add_parser('effort',help='Mostrar ou alterar reasoning padrão'); s.add_argument('value',nargs='?',choices=EFFORTS)
     sp.add_parser('install-opencode',help='Instalar ou atualizar Axurion OpenCode a partir das releases do fork')
+    s=sp.add_parser('plugin',help='Repassar comandos de plugins ao OpenCode'); s.add_argument('args',nargs=argparse.REMAINDER)
     sp.add_parser('continue',help='Retomar a última sessão do harness padrão')
     s=sp.add_parser('resume',help='Selecionar ou retomar sessão do harness padrão'); s.add_argument('session_id',nargs='?')
     for command in ('sync', 'uninstall'):
@@ -436,8 +437,37 @@ def native_resume(harness, arguments):
     return False
 
 
+def plugin_offset(raw):
+    """Find plugin only after a prefix of known global options."""
+    i = 0
+    while i < len(raw):
+        arg = raw[i]
+        if arg == 'plugin': return i
+        if arg == '--yolo':
+            i += 1
+        elif arg in ('--home', '--model', '--effort'):
+            i += 2
+        elif any(arg.startswith(option + '=') for option in ('--home', '--model', '--effort')):
+            i += 1
+        else:
+            break
+    return None
+
+
 def main(argv=None):
-    args=build_parser().parse_args(argv); home=(args.home or app_home()).expanduser().resolve()
+    raw = list(sys.argv[1:] if argv is None else argv)
+    offset = plugin_offset(raw)
+    if offset is not None:
+        # Validate only CLI-owned options; all tokens after plugin belong upstream.
+        build_parser().parse_args([*raw[:offset], 'plugin'])
+        try:
+            exe = HARNESSES['opencode'].detect()
+            if not exe: raise CLIError('OpenCode não encontrado no PATH.')
+            status = subprocess.call([exe, *raw[offset:]])
+            return 128 - status if status < 0 else status
+        except (CLIError, OSError) as e:
+            print(f'Erro: {e}', file=sys.stderr); return 1
+    args=build_parser().parse_args(raw); home=(args.home or app_home()).expanduser().resolve()
     try:
         if args.cmd=='_update_check':
             updater.background_worker(home,__version__,atomic); return 0
