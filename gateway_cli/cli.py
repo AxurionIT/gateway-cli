@@ -382,7 +382,8 @@ def build_parser():
     s=sp.add_parser('model',help='Mostrar ou alterar modelo padrão'); s.add_argument('value',nargs='?')
     s=sp.add_parser('effort',help='Mostrar ou alterar reasoning padrão'); s.add_argument('value',nargs='?',choices=EFFORTS)
     sp.add_parser('install-opencode',help='Instalar ou atualizar Axurion OpenCode a partir das releases do fork')
-    s=sp.add_parser('plugin',help='Repassar comandos de plugins ao OpenCode'); s.add_argument('args',nargs=argparse.REMAINDER)
+    for name in ('plugin', 'mcp'):
+        s=sp.add_parser(name,help=f'Repassar comandos {name} ao OpenCode'); s.add_argument('args',nargs=argparse.REMAINDER)
     sp.add_parser('continue',help='Retomar a última sessão do harness padrão')
     s=sp.add_parser('resume',help='Selecionar ou retomar sessão do harness padrão'); s.add_argument('session_id',nargs='?')
     for command in ('sync', 'uninstall'):
@@ -437,12 +438,12 @@ def native_resume(harness, arguments):
     return False
 
 
-def plugin_offset(raw):
-    """Find plugin only after a prefix of known global options."""
+def passthrough_offset(raw):
+    """Find a native OpenCode command after known global options."""
     i = 0
     while i < len(raw):
         arg = raw[i]
-        if arg == 'plugin': return i
+        if arg in ('plugin', 'mcp'): return i
         if arg == '--yolo':
             i += 1
         elif arg in ('--home', '--model', '--effort'):
@@ -456,10 +457,10 @@ def plugin_offset(raw):
 
 def main(argv=None):
     raw = list(sys.argv[1:] if argv is None else argv)
-    offset = plugin_offset(raw)
+    offset = passthrough_offset(raw)
     if offset is not None:
-        # Validate only CLI-owned options; all tokens after plugin belong upstream.
-        build_parser().parse_args([*raw[:offset], 'plugin'])
+        # Validate only CLI-owned options; remaining tokens belong upstream.
+        build_parser().parse_args([*raw[:offset], raw[offset]])
         try:
             exe = HARNESSES['opencode'].detect()
             if not exe: raise CLIError('OpenCode não encontrado no PATH.')

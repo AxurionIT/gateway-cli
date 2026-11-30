@@ -93,6 +93,19 @@ When OpenCode is the selected harness, both `axurion` and `axurion opencode` pre
 
 Use `axurion plugin add ...`, `axurion plugin list`, `axurion plugin check ...`, `axurion plugin update ...`, or `axurion plugin remove ...` to forward directly to the native OpenCode plugin command. All tokens after `plugin`, including `--help`, `--`, and unknown options, are passed unchanged to the upstream command, along with the standard streams and normal exit status. Known global options before `plugin` (`--home`, `--model`, `--effort`, and `--yolo`) are consumed by the CLI, not forwarded. On POSIX, an upstream process terminated by a signal produces exit code 128 plus the signal number. The CLI prefers `axurion-opencode` on PATH and falls back to `opencode`; the selected executable must support the requested plugin command. This path does not require Gateway setup or start an AI session, fetch a model catalog, inject `--standalone`, or add a Gateway API key. Existing environment variables are inherited unchanged. It does not replace either executable. Use `axurion plugin ...`, not `axurion opencode plugin ...`, for this direct path.
 
+### OpenCode MCP
+
+`axurion mcp ...` forwards directly to `axurion-opencode mcp ...`, falling back to `opencode` on PATH. The selected executable owns MCP configuration and its lifecycle; command availability and options depend on that executable. No Gateway setup, AI session, model catalog, updater, `--standalone`, or Gateway API key injection is involved. Existing environment variables are inherited unchanged.
+
+| Command | Native OpenCode operation |
+| --- | --- |
+| `axurion mcp list` | List servers |
+| `axurion mcp add <name> [--url ...] [--header ...] [--env ...] [--global] [-- command...]` | Add a server |
+| `axurion mcp auth [name]` | Authenticate |
+| `axurion mcp logout <name>` | Log out |
+
+The CLI validates and consumes known global options before `mcp` (`--home`, `--model`, `--effort`, `--yolo`); all tokens after `mcp`, including `--help` and `--`, go unchanged to the executable. Standard streams and normal exit codes are inherited; on POSIX, signal termination maps to 128 plus the signal number. Like `plugin`, the root-level `--` separator before `mcp` is not supported for this direct path.
+
 ## Configuration
 
 The default is `https://ai.axurion.com.br/v1`. To use a local gateway, provide its loopback URL during setup, for example `http://127.0.0.1:8317/v1`. HTTPS is required outside loopback. Installation does not create domains or change DNS, VPNs, certificates, or firewall settings. The default remote URL has not been verified in this environment.
