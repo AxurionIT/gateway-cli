@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.2.0-beta.8 — Session & Configuration Management
+## 1.2.0-beta.10 — Session & Configuration Management
 
 - Add native session resume shortcuts and persistent model and effort defaults.
 - Preserve the installed Python runtime across updates and repair managed launchers during bootstrap.
