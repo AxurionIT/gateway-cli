@@ -2,7 +2,7 @@
 
 ## M2 — Session & Configuration Management
 
-**Entregue na beta `v1.2.0-beta.10`**, com as limitações nativas documentadas.
+**Entregue na beta `v1.2.0-beta.11`**, com as limitações nativas documentadas.
 
 - [x] Comandos de modelo e effort persistentes sem novo setup ou solicitação de chave, com atualização do perfil Codex gerenciado existente e testes locais.
 - [x] Retomada por `continue`, `resume` e ID delegada aos harnesses; limitações e precedência nativa documentadas.
