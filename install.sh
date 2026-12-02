@@ -2,7 +2,7 @@
 # Axurion Gateway CLI bootstrap. No sudo, no policy changes.
 set -euo pipefail
 main() (
-  VERSION='1.2.0-beta.12'
+  VERSION='1.2.0-beta.13'
   BASE="https://github.com/AxurionIT/gateway-cli/releases/download/v${VERSION}"
   PYTHON="${PYTHON:-python3}"
   offline=false; setup=true
@@ -26,6 +26,7 @@ main() (
     "$PYTHON" "$root/scripts/build.py"
     package="$root/dist/gateway-cli.pyz"
   else
+    if $offline; then echo 'Modo offline requer distribuição local com dist/gateway-cli.pyz.' >&2; exit 1; fi
     package="$tmp/gateway-cli.pyz"
     echo "Baixando Axurion Gateway CLI v$VERSION..."
     curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 120 "$BASE/gateway-cli.pyz" -o "$package"
@@ -51,6 +52,7 @@ PY
     fi
   fi
   install_args=(install --refresh-launcher)
+  if $offline; then install_args+=(--offline); fi
   if $setup; then
     if [[ -t 0 ]]; then
       "$runtime" "$package" "${install_args[@]}" --setup

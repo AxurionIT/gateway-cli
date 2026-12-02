@@ -1,47 +1,36 @@
-# Axurion Gateway CLI · v1.2.0-beta.12
+# Axurion Gateway CLI · v1.2.0-beta.13
 
 A cross-platform client for the Axurion AI Gateway, built around CLIProxyAPI and virtual models such as `astra-coding`. The server remains responsible for quota-aware routing, fallbacks, and session affinity.
 
 ## Quick installation
 
-Requires Python 3.11+ and OpenCode v2 for the default experience. Codex CLI 0.134.0+ is optional. Install only on authorized machines and networks.
+Install the Gateway CLI and Axurion OpenCode together. Choose your terminal and run **one command**; then follow the setup prompts.
 
-### Install via GitHub Releases (v1.2.0-beta.12)
-
-Install this experimental beta from its versioned release after publication. Do not run a script you have not reviewed or whose source you do not trust. The bootstrap downloads the `.pyz` and SHA-256 checksum from the same versioned release, verifies integrity, and only then installs it. The checksum is not an independent digital signature.
-
-**macOS / Linux (quick command):**
+### macOS / Linux
 
 ```sh
-curl -fsSL --proto '=https' --proto-redir '=https' https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.12/install.sh | bash
+curl -fsSL --proto '=https' --proto-redir '=https' https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.13/install.sh | bash
 ```
 
-Alternative for reviewing before execution:
-
-```sh
-curl -fsSL --proto '=https' --proto-redir '=https' https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.12/install.sh -o install.sh
-# Review the file before running it.
-bash install.sh
-```
-
-**Windows (PowerShell, one line):**
+### Windows · PowerShell
 
 ```powershell
-$installer = Join-Path $env:TEMP 'axurion-install.ps1'; Invoke-WebRequest -Uri 'https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.12/install.ps1' -OutFile $installer -ErrorAction Stop; & $installer
+$installer = Join-Path $env:TEMP 'axurion-install.ps1'; Invoke-WebRequest -Uri 'https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.13/install.ps1' -OutFile $installer -ErrorAction Stop; & $installer
 ```
 
-If Python 3.11+ is missing, the installer offers to install Python 3.13 for the current user via `winget`. It asks for confirmation first; offline installation never invokes `winget`. If `winget` is unavailable or installation fails, install Python manually and retry. Review the installer before running it if needed:
+### Windows · CMD
 
-```powershell
-$installer = Join-Path $env:TEMP 'axurion-install.ps1'
-Invoke-WebRequest -Uri 'https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.12/install.ps1' -OutFile $installer
-# Review the file before running it.
-& $installer
+```cmd
+powershell -NoProfile -Command "$installer = Join-Path $env:TEMP 'axurion-install.ps1'; Invoke-WebRequest -Uri 'https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.13/install.ps1' -OutFile $installer -ErrorAction Stop; & $installer"
 ```
 
-Respect the PowerShell execution policy. If necessary, use the `.pyz` package directly after verifying its SHA-256 checksum; do not change managed security policies. Python 3.11+ is still required on all platforms: the `.pyz` is portable, not a self-contained native binary.
+After installation, open a **new terminal** and run `axurion`. When prompted, enter your Gateway URL and API key. To check the selected executable, run `axurion doctor opencode`.
 
-Use `bash install.sh --no-setup` or `./install.ps1 -NoSetup` to install or update only, without prompting for a key or modifying the profile. `--offline` / `-Offline` avoids installing keyring from PyPI, but the bootstrap still downloads the package if it is not available locally. For a network-free installation, use the complete ZIP and offline mode. The installer configures the user PATH automatically on Windows and for Bash/Zsh on macOS and Linux; open a new terminal afterward.
+Python 3.11+ is required. On Windows, if it is missing, the installer offers to install Python 3.13 using `winget` with your confirmation. On macOS/Linux, install Python 3.11+ first if needed. If PowerShell execution policy blocks scripts, use the direct method below; the installer does not change security policies.
+
+The installers verify the downloaded archives against their release SHA-256 checksums (not independent signatures). The official OpenCode, if installed, is left untouched.
+
+Use `bash install.sh --no-setup` or `./install.ps1 -NoSetup` to install or update only, without prompting for a key or modifying the profile. `--offline` / `-Offline` avoids network downloads and requires the complete local distribution. If Axurion OpenCode is absent, install it later with `axurion install-opencode`. The installer configures the user PATH automatically on Windows and for Bash/Zsh on macOS and Linux; open a new terminal afterward.
 
 ### Publishing a release
 
@@ -91,17 +80,17 @@ Another option for developers: run `pipx install '.[secure]'` in the source fold
 
 ### Axurion OpenCode
 
-Run `axurion install-opencode` to install or update the customized OpenCode binary from the latest stable Axurion fork release. The release archive is checked against its SHA-256 file (from the same release, not an independent signature). The executable is installed alongside the Gateway CLI as `axurion-opencode`; add that directory to PATH. No existing `opencode` executable is replaced. If there is no published fork release yet, installation reports an error and leaves existing binaries untouched.
+The standard online installation automatically installs the customized OpenCode binary from the latest stable Axurion fork release, even if official OpenCode is already installed. If installation fails, the Gateway CLI remains installed, the installer reports failure, and you can retry with `axurion install-opencode`. Run that command later to update the fork. The release archive is checked against its SHA-256 file (from the same release, not an independent signature). The executable is installed alongside the Gateway CLI as `axurion-opencode`; add that directory to PATH. No existing `opencode` executable is replaced. If there is no published fork release yet, installation reports an error and leaves existing binaries untouched.
 
-When OpenCode is the selected harness, both `axurion` and `axurion opencode` prefer `axurion-opencode` from PATH and fall back to `opencode`. `axurion doctor opencode` reports the chosen executable and version. Existing OpenCode configuration and data are shared; the customized binary disables OpenCode's automatic updater when launched by the Gateway CLI so updates are managed with `axurion install-opencode`.
+When OpenCode is the selected harness, `axurion` and `axurion opencode` use `axurion-opencode` from PATH or the managed installation directory. If unavailable, the official `opencode` is offered only with explicit interactive confirmation; it is never selected silently. `axurion doctor opencode` reports the chosen executable and version. Existing OpenCode configuration and data are shared; the customized binary disables OpenCode's automatic updater when launched by the Gateway CLI so updates are managed with `axurion install-opencode`.
 
 ### OpenCode plugins
 
-Use `axurion plugin add ...`, `axurion plugin list`, `axurion plugin check ...`, `axurion plugin update ...`, or `axurion plugin remove ...` to forward directly to the native OpenCode plugin command. All tokens after `plugin`, including `--help`, `--`, and unknown options, are passed unchanged to the upstream command, along with the standard streams and normal exit status. Known global options before `plugin` (`--home`, `--model`, `--effort`, and `--yolo`) are consumed by the CLI, not forwarded. On POSIX, an upstream process terminated by a signal produces exit code 128 plus the signal number. The CLI prefers `axurion-opencode` on PATH and falls back to `opencode`; the selected executable must support the requested plugin command. This path does not require Gateway setup or start an AI session, fetch a model catalog, inject `--standalone`, or add a Gateway API key. Existing environment variables are inherited unchanged. It does not replace either executable. Use `axurion plugin ...`, not `axurion opencode plugin ...`, for this direct path.
+Use `axurion plugin add ...`, `axurion plugin list`, `axurion plugin check ...`, `axurion plugin update ...`, or `axurion plugin remove ...` to forward directly to the native OpenCode plugin command. All tokens after `plugin`, including `--help`, `--`, and unknown options, are passed unchanged to the upstream command, along with the standard streams and normal exit status. Known global options before `plugin` (`--home`, `--model`, `--effort`, and `--yolo`) are consumed by the CLI, not forwarded. On POSIX, an upstream process terminated by a signal produces exit code 128 plus the signal number. The CLI prefers `axurion-opencode`; the official `opencode` is used only after explicit interactive confirmation, and the selected executable must support the requested plugin command. This path does not require Gateway setup or start an AI session, fetch a model catalog, inject `--standalone`, or add a Gateway API key. Existing environment variables are inherited unchanged. It does not replace either executable. Use `axurion plugin ...`, not `axurion opencode plugin ...`, for this direct path.
 
 ### OpenCode MCP
 
-`axurion mcp ...` forwards directly to `axurion-opencode mcp ...`, falling back to `opencode` on PATH. The selected executable owns MCP configuration and its lifecycle; command availability and options depend on that executable. No Gateway setup, AI session, model catalog, updater, `--standalone`, or Gateway API key injection is involved. Existing environment variables are inherited unchanged.
+`axurion mcp ...` forwards directly to `axurion-opencode mcp ...`; the official `opencode` is used only after explicit interactive confirmation. The selected executable owns MCP configuration and its lifecycle; command availability and options depend on that executable. No Gateway setup, AI session, model catalog, updater, `--standalone`, or Gateway API key injection is involved. Existing environment variables are inherited unchanged.
 
 | Command | Native OpenCode operation |
 | --- | --- |

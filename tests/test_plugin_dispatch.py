@@ -23,14 +23,19 @@ class PluginDispatchTests(unittest.TestCase):
                 self.assertEqual(cli.main(args), 37)
                 run.assert_called_once_with(['/bin/axurion-opencode', *args])
 
-    def test_detect_prefers_fork_and_falls_back(self):
-        for available, expected in [({'axurion-opencode': '/fork', 'opencode': '/official'}, '/fork'),
-                                    ({'opencode': '/official'}, '/official')]:
-            with self.subTest(available=available), \
-                 patch('shutil.which', side_effect=lambda name: available.get(name)), \
-                 patch('gateway_cli.cli.subprocess.call', return_value=0) as run:
-                self.assertEqual(cli.main(['plugin', 'list']), 0)
-                run.assert_called_once_with([expected, 'plugin', 'list'])
+    def test_detect_prefers_fork(self):
+        with patch('shutil.which', side_effect=lambda name: {'axurion-opencode': '/fork', 'opencode': '/official'}.get(name)), \
+             patch('gateway_cli.cli.subprocess.call', return_value=0) as run:
+            self.assertEqual(cli.main(['plugin', 'list']), 0)
+            run.assert_called_once_with(['/fork', 'plugin', 'list'])
+
+    def test_original_requires_explicit_confirmation(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(cli, 'launcher_bin', return_value=Path(temp)), \
+             patch('shutil.which', side_effect=lambda name: '/official' if name == 'opencode' else None), \
+             patch('sys.stdin.isatty', return_value=True), patch('builtins.input', return_value='s'), \
+             patch('gateway_cli.cli.subprocess.call', return_value=0) as run:
+            self.assertEqual(cli.main(['plugin', 'list']), 0)
+            run.assert_called_once_with(['/official', 'plugin', 'list'])
 
     def test_global_prefix_and_negative_status(self):
         with patch('gateway_cli.cli.HARNESSES') as harnesses, \
@@ -42,7 +47,7 @@ class PluginDispatchTests(unittest.TestCase):
             run.assert_called_once_with(['/fork', 'plugin', '--unknown', '--', '--help'])
 
     def test_missing_executable(self):
-        with patch('gateway_cli.cli.HARNESSES') as harnesses:
+        with tempfile.TemporaryDirectory() as temp, patch.object(cli, 'launcher_bin', return_value=Path(temp)), patch('gateway_cli.cli.HARNESSES') as harnesses, patch('shutil.which', return_value=None):
             harnesses['opencode'].detect.return_value = None
             self.assertEqual(cli.main(['plugin', 'list']), 1)
 

@@ -1,6 +1,6 @@
 param([switch]$Offline, [switch]$NoSetup)
 $ErrorActionPreference = 'Stop'
-$Version = '1.2.0-beta.12'
+$Version = '1.2.0-beta.13'
 $Base = "https://github.com/AxurionIT/gateway-cli/releases/download/v$Version"
 function Find-Python {
     $Candidates = @()
@@ -41,6 +41,7 @@ try {
         & $Python @Prefix (Join-Path $PSScriptRoot 'scripts/build.py')
         if ($LASTEXITCODE -ne 0) { throw 'Falha no build.' }
     } else {
+        if ($Offline) { throw 'Modo offline requer distribuição local com dist/gateway-cli.pyz.' }
         $Package = Join-Path $Temp 'gateway-cli.pyz'
         $Checksum = Join-Path $Temp 'gateway-cli.pyz.sha256'
         Write-Host "Baixando Axurion Gateway CLI v$Version..."
@@ -69,6 +70,7 @@ try {
     }
     $InstallArgs = @('install')
     $InstallArgs += '--refresh-launcher'
+    if ($Offline) { $InstallArgs += '--offline' }
     if (-not $NoSetup) { $InstallArgs += '--setup' }
     & $Python @Prefix $Package @InstallArgs
     if ($LASTEXITCODE -ne 0) { throw 'Falha na instalação ou configuração.' }

@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tarfile
 import time
 import tomllib
 import urllib.error
@@ -164,6 +165,20 @@ def archive_path():
 
 def launcher_bin(home):
     return home/'bin' if os.name=='nt' else Path.home()/'.local/bin'
+
+def detect_opencode(home):
+    found = HARNESSES['opencode'].detect()
+    if found: return found
+    path = launcher_bin(home) / ('axurion-opencode.exe' if os.name == 'nt' else 'axurion-opencode')
+    return str(path) if path.is_file() else None
+
+def choose_opencode(home):
+    found = detect_opencode(home)
+    if found: return found
+    original = shutil.which('opencode')
+    if original and sys.stdin.isatty() and input(f'Axurion OpenCode não encontrado. Usar OpenCode oficial ({original}) nesta execução? [s/N] ').strip().lower() in ('s','sim','y','yes'):
+        return original
+    raise CLIError('Axurion OpenCode não encontrado. Execute axurion install-opencode; nenhum OpenCode oficial foi iniciado.')
 
 def add_to_windows_path(current, directory):
     import ntpath
@@ -333,7 +348,10 @@ def choose_storage(explicit,old=None):
 
 def offer_harness_install(adapter):
     if adapter.detect(): return True
-    packages = {'opencode': '@opencode/cli', 'codex': '@openai/codex',
+    if adapter.name == 'opencode':
+        print('Axurion OpenCode não encontrado. Execute axurion install-opencode para instalá-lo.')
+        return False
+    packages = {'codex': '@openai/codex',
                 'pi': '@earendil-works/pi-coding-agent', 'claude': '@anthropic-ai/claude-code@latest'}
     npm = shutil.which('npm')
     print(f'{adapter.display_name} não encontrado. Instalação oficial via npm: {packages[adapter.name]}')
@@ -367,10 +385,15 @@ def setup(home,args):
         try: remove_key(home,old['storage'])
         except CLIError as e: print('Aviso: remova a credencial antiga manualmente: '+str(e),file=sys.stderr)
     print(f'Perfil: {p}\nModelo: {c["model"]} ({c["effort"]})\nNenhuma inferência realizada.')
+    if getattr(args, 'offline', False):
+        print('Modo offline: execute axurion sync opencode quando estiver online para configurar a integração.')
+        return
     if sys.stdin.isatty():
         print('Harnesses disponíveis:')
-        for adapter in HARNESSES.values(): print(f'  {adapter.display_name}: {"instalado" if adapter.detect() else "não instalado"}')
-        if not HARNESSES['opencode'].detect(): offer_harness_install(HARNESSES['opencode'])
+        for adapter in HARNESSES.values():
+            exe = detect_opencode(home) if adapter.name == 'opencode' else adapter.detect()
+            print(f'  {adapter.display_name}: {"instalado" if exe else "não instalado"}')
+        if not detect_opencode(home): print('Axurion OpenCode não encontrado. Execute axurion install-opencode para instalá-lo.')
         print(f'Harness padrão: {c.get("default_harness", "opencode")} | Modelo: {c["model"]} | Reasoning: {c["effort"]}')
         if input('Configurar OpenCode e os demais harnesses instalados? [S/n] ').strip().lower() in ('', 's', 'sim', 'y', 'yes'):
             models = None
@@ -411,7 +434,7 @@ def build_parser():
     p.add_argument('--yolo',action='store_true',help='Ativar aprovações automáticas nativas somente nesta sessão (reduz proteções).')
     sp=p.add_subparsers(dest='cmd')
     s=sp.add_parser('setup',help='Configurar URL, chave e perfil Codex'); s.add_argument('--url'); s.add_argument('--model'); s.add_argument('--effort',choices=EFFORTS); s.add_argument('--storage',choices=('keyring','file','env'))
-    s=sp.add_parser('install',help='Instalar launcher ou integrar harness'); s.add_argument('harness',nargs='?',choices=tuple(HARNESSES)); s.add_argument('--all',action='store_true'); s.add_argument('--setup',action='store_true'); s.add_argument('--storage',choices=('keyring','file','env')); s.add_argument('--refresh-launcher',action='store_true',help=argparse.SUPPRESS)
+    s=sp.add_parser('install',help='Instalar launcher ou integrar harness'); s.add_argument('harness',nargs='?',choices=tuple(HARNESSES)); s.add_argument('--all',action='store_true'); s.add_argument('--setup',action='store_true'); s.add_argument('--offline',action='store_true'); s.add_argument('--storage',choices=('keyring','file','env')); s.add_argument('--refresh-launcher',action='store_true',help=argparse.SUPPRESS)
     s=sp.add_parser('default',help='Mostrar ou alterar harness padrão'); s.add_argument('harness',nargs='?',choices=tuple(HARNESSES))
     sp.add_parser('harnesses',help='Detectar harnesses no PATH')
     s=sp.add_parser('model',help='Mostrar ou alterar modelo padrão'); s.add_argument('value',nargs='?')
@@ -497,8 +520,9 @@ def main(argv=None):
         # Validate only CLI-owned options; remaining tokens belong upstream.
         build_parser().parse_args([*raw[:offset], raw[offset]])
         try:
-            exe = HARNESSES['opencode'].detect()
-            if not exe: raise CLIError('OpenCode não encontrado no PATH.')
+            parsed = build_parser().parse_args([*raw[:offset], raw[offset]])
+            home = (parsed.home or app_home()).expanduser().resolve()
+            exe = choose_opencode(home)
             status = subprocess.call([exe, *raw[offset:]])
             return 128 - status if status < 0 else status
         except (CLIError, OSError) as e:
@@ -507,7 +531,7 @@ def main(argv=None):
     try:
         if args.cmd=='_update_check':
             updater.background_worker(home,__version__,atomic); return 0
-        if args.cmd not in ('update','_token'): updater.background(home,__version__,atomic)
+        if args.cmd not in ('update','_token') and not (args.cmd == 'install' and args.offline): updater.background(home,__version__,atomic)
         if args.cmd=='install' and not args.harness and not args.all:
             _,launch=install_archive(home,preserve_launcher=not args.refresh_launcher)
             if os.name == 'nt':
@@ -540,7 +564,15 @@ def main(argv=None):
                             head,separator,tail=text.partition(section)
                             updated=head+separator+re.sub(r'(?m)^(\s*command\s*=\s*).+$',lambda match: match.group(1)+command,tail,count=1) if separator else text
                             if updated != text: atomic(profile,updated)
-            if args.setup: setup(home,argparse.Namespace(url=None,model=None,effort=None,storage=args.storage))
+            if not detect_opencode(home):
+                if args.offline:
+                    print('Modo offline: Axurion OpenCode não instalado. Execute axurion install-opencode quando estiver online.', file=sys.stderr)
+                else:
+                    try: path,tag=opencode_install.install(home,launcher_bin(home))
+                    except (OSError,ValueError,urllib.error.URLError,subprocess.TimeoutExpired,zipfile.BadZipFile,tarfile.TarError) as e:
+                        raise CLIError(f'Gateway CLI instalado, mas falhou a instalação do Axurion OpenCode: {e}. Execute axurion install-opencode para tentar novamente.') from e
+                    print(f'Axurion OpenCode instalado: {path} ({tag}).')
+            if args.setup: setup(home,argparse.Namespace(url=None,model=None,effort=None,storage=args.storage,offline=args.offline))
             return 0
         if args.cmd=='update':
             if args.package and (args.check or args.beta or args.tag or args.rollback): raise CLIError('Pacote local não pode ser combinado com opções de atualização.')
@@ -592,7 +624,7 @@ def main(argv=None):
             for name, adapter in HARNESSES.items():
                 if args.harness and name != args.harness: continue
                 configured = (codex_home()/'axurion.config.toml').is_file() if name == 'codex' else adapter.configured(home)
-                exe = adapter.detect()
+                exe = detect_opencode(home) if name == 'opencode' else adapter.detect()
                 print(f'{adapter.display_name}: {exe or "não encontrado"}; integração: {"configurada" if configured else "ausente"}')
                 if name == 'opencode' and exe:
                     try:
@@ -607,7 +639,8 @@ def main(argv=None):
         if args.cmd=='harnesses':
             for harness in HARNESSES.values():
                 configured = ((codex_home()/'axurion.config.toml').is_file() if harness.name == 'codex' else harness.configured(home))
-                print(f'{harness.display_name}: {harness.detect() or "não encontrado"} | integração: {"configurada" if configured else "não configurada"}')
+                exe = detect_opencode(home) if harness.name == 'opencode' else harness.detect()
+                print(f'{harness.display_name}: {exe or "não encontrado"} | integração: {"configurada" if configured else "não configurada"}')
             return 0
         c=config(home)
         if args.cmd=='default':
@@ -674,8 +707,9 @@ def main(argv=None):
                     elif name == 'codex': write_profile(home,c)
                     else: adapter.sync(home,c,models or [],atomic)
                     print(f'{adapter.display_name}: integração {"removida" if args.cmd == "uninstall" else "configurada"}.')
-                    if args.cmd == 'install' and not adapter.detect(): offer_harness_install(adapter)
-                    elif not adapter.detect() and args.cmd != 'uninstall': print(f'{adapter.display_name}: executável não encontrado.')
+                    exe = detect_opencode(home) if name == 'opencode' else adapter.detect()
+                    if args.cmd == 'install' and not exe: offer_harness_install(adapter)
+                    elif not exe and args.cmd != 'uninstall': print(f'{adapter.display_name}: executável não encontrado.')
                 except (CLIError, OSError, ValueError) as e:
                     failed=True; print(f'{adapter.display_name}: {e}',file=sys.stderr)
             return int(failed)
@@ -707,7 +741,8 @@ def main(argv=None):
                 flag=flags[selected]
                 if flag not in rest: rest.insert(0,flag)
         if selected in ('opencode','pi','claude'):
-            adapter=HARNESSES[selected]; exe=adapter.detect()
+            adapter=HARNESSES[selected]
+            exe=choose_opencode(home) if selected == 'opencode' else adapter.detect()
             if not exe:
                 offer_harness_install(adapter)
                 exe=adapter.detect()
@@ -797,6 +832,6 @@ def main(argv=None):
             u=result.get('usage') or {}; print(f'Inferência respondeu ({ms} ms); modelo virtual: {model}; reasoning: {effort}; tokens reportados: {u.get("total_tokens","indisponível")}. Confira modelo real no painel.')
             return 0
         return 2
-    except (CLIError,OSError,ValueError,urllib.error.URLError,subprocess.TimeoutExpired,zipfile.BadZipFile) as e:
+    except (CLIError,OSError,ValueError,urllib.error.URLError,subprocess.TimeoutExpired,zipfile.BadZipFile,tarfile.TarError) as e:
         print(f'Erro: {e}',file=sys.stderr); return 1
     except (KeyboardInterrupt,EOFError): print('\nCancelado.',file=sys.stderr); return 130

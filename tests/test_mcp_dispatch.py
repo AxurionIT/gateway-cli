@@ -34,8 +34,10 @@ class MCPDispatchTests(unittest.TestCase):
         self.assertEqual(error.exception.code, 2)
         harnesses['opencode'].detect.assert_not_called()
 
-    def test_fallback_and_signal_status(self):
-        with patch('shutil.which', side_effect=lambda name: '/official' if name == 'opencode' else None), \
+    def test_explicit_original_and_signal_status(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(cli, 'launcher_bin', return_value=Path(temp)), \
+             patch('shutil.which', side_effect=lambda name: '/official' if name == 'opencode' else None), \
+             patch('sys.stdin.isatty', return_value=True), patch('builtins.input', return_value='s'), \
              patch('gateway_cli.cli.subprocess.call', return_value=-15) as run:
             self.assertEqual(cli.main(['mcp', 'auth']), 143)
             run.assert_called_once_with(['/official', 'mcp', 'auth'])

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0-beta.13 — Instalação unificada
+
+- Instala automaticamente o Axurion OpenCode junto com o Gateway CLI e preserva o OpenCode oficial.
+- Descobre o fork instalado mesmo antes de atualizar o PATH e pede confirmação antes de usar o OpenCode oficial.
+- Mantém o modo offline sem downloads e esclarece a recuperação em caso de falha.
+- Simplifica os comandos de instalação para macOS, Linux, PowerShell e CMD.
+
 ## 1.2.0-beta.12 — Instalador Windows
 
 - Corrige a verificação de Python no Windows PowerShell e oferece instalação via winget com confirmação quando necessário.

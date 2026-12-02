@@ -27,7 +27,7 @@ class InstallerRuntimeTests(unittest.TestCase):
             env = dict(os.environ, PYTHON=str(system), XDG_DATA_HOME=str(root / 'data'), CALL_LOG=str(log))
             subprocess.run(['bash', str(distribution / 'install.sh'), '--offline', '--no-setup'], env=env, check=True)
             calls = log.read_text().splitlines()
-            self.assertTrue(any(line.startswith('runtime ') and line.endswith(' install --refresh-launcher') for line in calls), calls)
+            self.assertTrue(any(line.startswith('runtime ') and line.endswith(' install --refresh-launcher --offline') for line in calls), calls)
             self.assertFalse(any('-m pip' in line or '-m venv' in line for line in calls), calls)
 
     def test_offline_rejects_incompatible_existing_runtime(self):
@@ -48,7 +48,7 @@ class InstallerRuntimeTests(unittest.TestCase):
             env = dict(os.environ, PYTHON=str(python), XDG_DATA_HOME=str(root / 'data'), CALL_LOG=str(log))
             subprocess.run(['bash', str(distribution / 'install.sh'), '--offline', '--no-setup'], env=env, check=True)
             calls = log.read_text().splitlines()
-            self.assertTrue(any(line.endswith(' install --refresh-launcher') for line in calls), calls)
+            self.assertTrue(any(line.endswith(' install --refresh-launcher --offline') for line in calls), calls)
             self.assertFalse(any('-m pip' in line or '-m venv' in line for line in calls), calls)
 
     def test_offline_without_runtime_uses_selected_python(self):
@@ -65,5 +65,5 @@ class InstallerRuntimeTests(unittest.TestCase):
             env = dict(os.environ, PYTHON=str(python), XDG_DATA_HOME=str(root / 'data'), CALL_LOG=str(log))
             subprocess.run(['bash', str(distribution / 'install.sh'), '--offline', '--no-setup'], env=env, check=True)
             calls = log.read_text().splitlines()
-            self.assertTrue(any(line.endswith(' install --refresh-launcher') for line in calls), calls)
+            self.assertTrue(any(line.endswith(' install --refresh-launcher --offline') for line in calls), calls)
             self.assertFalse(any('-m pip' in line or '-m venv' in line for line in calls), calls)
