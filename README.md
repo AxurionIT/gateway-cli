@@ -1,4 +1,4 @@
-# Axurion Gateway CLI · v1.2.0-beta.11
+# Axurion Gateway CLI · v1.2.0-beta.12
 
 A cross-platform client for the Axurion AI Gateway, built around CLIProxyAPI and virtual models such as `astra-coding`. The server remains responsible for quota-aware routing, fallbacks, and session affinity.
 
@@ -6,29 +6,35 @@ A cross-platform client for the Axurion AI Gateway, built around CLIProxyAPI and
 
 Requires Python 3.11+ and OpenCode v2 for the default experience. Codex CLI 0.134.0+ is optional. Install only on authorized machines and networks.
 
-### Install via GitHub Releases (v1.2.0-beta.11)
+### Install via GitHub Releases (v1.2.0-beta.12)
 
 Install this experimental beta from its versioned release after publication. Do not run a script you have not reviewed or whose source you do not trust. The bootstrap downloads the `.pyz` and SHA-256 checksum from the same versioned release, verifies integrity, and only then installs it. The checksum is not an independent digital signature.
 
 **macOS / Linux (quick command):**
 
 ```sh
-curl -fsSL --proto '=https' --proto-redir '=https' https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.11/install.sh | bash
+curl -fsSL --proto '=https' --proto-redir '=https' https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.12/install.sh | bash
 ```
 
 Alternative for reviewing before execution:
 
 ```sh
-curl -fsSL --proto '=https' --proto-redir '=https' https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.11/install.sh -o install.sh
+curl -fsSL --proto '=https' --proto-redir '=https' https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.12/install.sh -o install.sh
 # Review the file before running it.
 bash install.sh
 ```
 
-**Windows (PowerShell):**
+**Windows (PowerShell, one line):**
+
+```powershell
+$installer = Join-Path $env:TEMP 'axurion-install.ps1'; Invoke-WebRequest -Uri 'https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.12/install.ps1' -OutFile $installer -ErrorAction Stop; & $installer
+```
+
+If Python 3.11+ is missing, the installer offers to install Python 3.13 for the current user via `winget`. It asks for confirmation first; offline installation never invokes `winget`. If `winget` is unavailable or installation fails, install Python manually and retry. Review the installer before running it if needed:
 
 ```powershell
 $installer = Join-Path $env:TEMP 'axurion-install.ps1'
-Invoke-WebRequest -Uri 'https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.11/install.ps1' -OutFile $installer
+Invoke-WebRequest -Uri 'https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.12/install.ps1' -OutFile $installer
 # Review the file before running it.
 & $installer
 ```
