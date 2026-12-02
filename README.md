@@ -41,7 +41,7 @@ Invoke-WebRequest -Uri 'https://github.com/AxurionIT/gateway-cli/releases/downlo
 
 Respect the PowerShell execution policy. If necessary, use the `.pyz` package directly after verifying its SHA-256 checksum; do not change managed security policies. Python 3.11+ is still required on all platforms: the `.pyz` is portable, not a self-contained native binary.
 
-Use `bash install.sh --no-setup` or `./install.ps1 -NoSetup` to install or update only, without prompting for a key or modifying the profile. `--offline` / `-Offline` avoids installing keyring from PyPI, but the bootstrap still downloads the package if it is not available locally. For a network-free installation, use the complete ZIP and offline mode. The installer does not modify PATH automatically; see the instructions below.
+Use `bash install.sh --no-setup` or `./install.ps1 -NoSetup` to install or update only, without prompting for a key or modifying the profile. `--offline` / `-Offline` avoids installing keyring from PyPI, but the bootstrap still downloads the package if it is not available locally. For a network-free installation, use the complete ZIP and offline mode. The installer configures the user PATH automatically on Windows and for Bash/Zsh on macOS and Linux; open a new terminal afterward.
 
 ### Publishing a release
 
@@ -55,7 +55,7 @@ Extract the ZIP, open a terminal in the `gateway-cli` folder, and run:
 bash install.sh
 ```
 
-The installer creates its own virtual environment, attempts to install `keyring` from PyPI to use the system vault, and then prompts for the Base URL and API Key. It does not use sudo. If necessary, add `~/.local/bin` to your shell's PATH:
+The installer creates its own virtual environment, attempts to install `keyring` from PyPI to use the system vault, and then prompts for the Base URL and API Key. It does not use sudo. Bash and Zsh are configured automatically; for another shell, add `~/.local/bin` to its PATH:
 
 ```sh
 export PATH="$HOME/.local/bin:$PATH"
@@ -71,7 +71,7 @@ Open PowerShell in the extracted folder:
 .\install.ps1
 ```
 
-If the execution policy blocks scripts, use the direct method below instead of changing managed policies. The installer does not modify PATH automatically. Add `%LOCALAPPDATA%\Axurion\bin` to the user's PATH when authorized, or run the launcher directly:
+If the execution policy blocks scripts, use the direct method below instead of changing managed policies. The installer adds `%LOCALAPPDATA%\Axurion\bin` to the user's PATH. Open a new terminal afterward, or run the launcher directly:
 
 ```powershell
 & "$env:LOCALAPPDATA\Axurion\bin\axurion.cmd" status

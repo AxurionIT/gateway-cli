@@ -1,4 +1,5 @@
 import io
+import os
 from pathlib import Path
 import tempfile
 import tomllib
@@ -60,7 +61,7 @@ class UpdateRuntimeTests(unittest.TestCase):
             package = root / 'package.pyz'
             package.write_bytes(archive('1.0.0'))
             config = {'base_url': 'https://example.com/v1', 'model': 'test', 'effort': 'high', 'storage': 'env'}
-            with patch.object(cli, 'launcher_bin', return_value=root / 'bin'), patch.object(cli, 'codex_home', return_value=codex):
+            with patch.object(cli, 'launcher_bin', return_value=root / 'bin'), patch.object(cli, 'codex_home', return_value=codex), patch.dict(os.environ, {'HOME': str(root)}), patch.object(cli, 'register_windows_path'):
                 cli.save_config(home, config)
                 with patch.object(cli.sys, 'executable', '/old/python'):
                     cli.write_profile(home, config)
@@ -73,7 +74,7 @@ class UpdateRuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory); home = root / 'home'; package = root / 'package.pyz'
             package.write_bytes(archive('1.0.0'))
-            with patch.object(cli, 'launcher_bin', return_value=root / 'bin'):
+            with patch.object(cli, 'launcher_bin', return_value=root / 'bin'), patch.dict(os.environ, {'HOME': str(root)}), patch.object(cli, 'register_windows_path'):
                 with patch.object(cli.sys, 'executable', '/installed/venv/python'):
                     _, launcher = cli.install_archive(home, package)
                 with patch.object(cli.sys, 'executable', '/global/python'), patch.object(cli, 'archive_path', return_value=package):
