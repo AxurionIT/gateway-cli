@@ -66,7 +66,7 @@ class UpdateRuntimeTests(unittest.TestCase):
                 with patch.object(cli.sys, 'executable', '/old/python'):
                     cli.write_profile(home, config)
                 with patch.object(cli.sys, 'executable', '/new/python'), patch.object(cli, 'archive_path', return_value=package):
-                    self.assertEqual(cli.main(['--home', str(home), 'install', '--refresh-launcher']), 0)
+                    self.assertEqual(cli.main(['--home', str(home), 'install', '--refresh-launcher', '--offline']), 0)
                 profile = tomllib.loads((codex / 'axurion.config.toml').read_text())
                 self.assertEqual(profile['model_providers'][cli.PROVIDER]['auth']['command'], '/new/python')
 
@@ -78,7 +78,7 @@ class UpdateRuntimeTests(unittest.TestCase):
                 with patch.object(cli.sys, 'executable', '/installed/venv/python'):
                     _, launcher = cli.install_archive(home, package)
                 with patch.object(cli.sys, 'executable', '/global/python'), patch.object(cli, 'archive_path', return_value=package):
-                    self.assertEqual(cli.main(['--home', str(home), 'install']), 0)
+                    self.assertEqual(cli.main(['--home', str(home), 'install', '--offline']), 0)
                 self.assertIn('/installed/venv/python', launcher.read_text())
 
     def test_failure_does_not_destroy_rollback_backup(self):
