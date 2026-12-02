@@ -19,7 +19,7 @@ jobs:
         shell: bash
         run: HOME="$RUNNER_TEMP/axurion-smoke" bash install.sh --offline --no-setup
       - if: runner.os == 'Windows'
-        shell: pwsh
+        shell: powershell
         run: |
           $env:AXURION_HOME = Join-Path $env:RUNNER_TEMP 'axurion-smoke'
           ./install.ps1 -Offline -NoSetup

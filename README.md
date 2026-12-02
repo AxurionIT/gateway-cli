@@ -1,4 +1,4 @@
-# Axurion Gateway CLI · v1.2.0-beta.11
+# Axurion Gateway CLI · v1.2.0-beta.12
 
 A cross-platform client for the Axurion AI Gateway, built around CLIProxyAPI and virtual models such as `astra-coding`. The server remains responsible for quota-aware routing, fallbacks, and session affinity.
 
@@ -6,36 +6,42 @@ A cross-platform client for the Axurion AI Gateway, built around CLIProxyAPI and
 
 Requires Python 3.11+ and OpenCode v2 for the default experience. Codex CLI 0.134.0+ is optional. Install only on authorized machines and networks.
 
-### Install via GitHub Releases (v1.2.0-beta.11)
+### Install via GitHub Releases (v1.2.0-beta.12)
 
 Install this experimental beta from its versioned release after publication. Do not run a script you have not reviewed or whose source you do not trust. The bootstrap downloads the `.pyz` and SHA-256 checksum from the same versioned release, verifies integrity, and only then installs it. The checksum is not an independent digital signature.
 
 **macOS / Linux (quick command):**
 
 ```sh
-curl -fsSL --proto '=https' --proto-redir '=https' https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.11/install.sh | bash
+curl -fsSL --proto '=https' --proto-redir '=https' https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.12/install.sh | bash
 ```
 
 Alternative for reviewing before execution:
 
 ```sh
-curl -fsSL --proto '=https' --proto-redir '=https' https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.11/install.sh -o install.sh
+curl -fsSL --proto '=https' --proto-redir '=https' https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.12/install.sh -o install.sh
 # Review the file before running it.
 bash install.sh
 ```
 
-**Windows (PowerShell):**
+**Windows (PowerShell, one line):**
+
+```powershell
+$installer = Join-Path $env:TEMP 'axurion-install.ps1'; Invoke-WebRequest -Uri 'https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.12/install.ps1' -OutFile $installer -ErrorAction Stop; & $installer
+```
+
+If Python 3.11+ is missing, the installer offers to install Python 3.13 for the current user via `winget`. It asks for confirmation first; offline installation never invokes `winget`. If `winget` is unavailable or installation fails, install Python manually and retry. Review the installer before running it if needed:
 
 ```powershell
 $installer = Join-Path $env:TEMP 'axurion-install.ps1'
-Invoke-WebRequest -Uri 'https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.11/install.ps1' -OutFile $installer
+Invoke-WebRequest -Uri 'https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.12/install.ps1' -OutFile $installer
 # Review the file before running it.
 & $installer
 ```
 
 Respect the PowerShell execution policy. If necessary, use the `.pyz` package directly after verifying its SHA-256 checksum; do not change managed security policies. Python 3.11+ is still required on all platforms: the `.pyz` is portable, not a self-contained native binary.
 
-Use `bash install.sh --no-setup` or `./install.ps1 -NoSetup` to install or update only, without prompting for a key or modifying the profile. `--offline` / `-Offline` avoids installing keyring from PyPI, but the bootstrap still downloads the package if it is not available locally. For a network-free installation, use the complete ZIP and offline mode. The installer does not modify PATH automatically; see the instructions below.
+Use `bash install.sh --no-setup` or `./install.ps1 -NoSetup` to install or update only, without prompting for a key or modifying the profile. `--offline` / `-Offline` avoids installing keyring from PyPI, but the bootstrap still downloads the package if it is not available locally. For a network-free installation, use the complete ZIP and offline mode. The installer configures the user PATH automatically on Windows and for Bash/Zsh on macOS and Linux; open a new terminal afterward.
 
 ### Publishing a release
 
@@ -49,7 +55,7 @@ Extract the ZIP, open a terminal in the `gateway-cli` folder, and run:
 bash install.sh
 ```
 
-The installer creates its own virtual environment, attempts to install `keyring` from PyPI to use the system vault, and then prompts for the Base URL and API Key. It does not use sudo. If necessary, add `~/.local/bin` to your shell's PATH:
+The installer creates its own virtual environment, attempts to install `keyring` from PyPI to use the system vault, and then prompts for the Base URL and API Key. It does not use sudo. Bash and Zsh are configured automatically; for another shell, add `~/.local/bin` to its PATH:
 
 ```sh
 export PATH="$HOME/.local/bin:$PATH"
@@ -65,7 +71,7 @@ Open PowerShell in the extracted folder:
 .\install.ps1
 ```
 
-If the execution policy blocks scripts, use the direct method below instead of changing managed policies. The installer does not modify PATH automatically. Add `%LOCALAPPDATA%\Axurion\bin` to the user's PATH when authorized, or run the launcher directly:
+If the execution policy blocks scripts, use the direct method below instead of changing managed policies. The installer adds `%LOCALAPPDATA%\Axurion\bin` to the user's PATH. Open a new terminal afterward, or run the launcher directly:
 
 ```powershell
 & "$env:LOCALAPPDATA\Axurion\bin\axurion.cmd" status

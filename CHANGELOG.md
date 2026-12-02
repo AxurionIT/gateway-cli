@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0-beta.12 — Instalador Windows
+
+- Corrige a verificação de Python no Windows PowerShell e oferece instalação via winget com confirmação quando necessário.
+- Documenta um comando de instalação de uma linha para Windows.
+
 ## 1.2.0-beta.11 — Session & Configuration Management
 
 - Add native session resume shortcuts and persistent model and effort defaults.

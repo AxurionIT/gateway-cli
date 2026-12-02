@@ -149,8 +149,14 @@ def secret_prompt(label='API Key: '):
     if not sys.stdin.isatty(): raise CLIError('Use um terminal interativo para digitar a chave, ou o modo env.')
     with warnings.catch_warnings():
         warnings.simplefilter('error',getpass.GetPassWarning)
-        try: return valid_key(getpass.getpass(label).strip())
-        except getpass.GetPassWarning: raise CLIError('Terminal não consegue ocultar a chave.') from None
+        while True:
+            try:
+                value = getpass.getpass(label).strip()
+                return valid_key(value)
+            except getpass.GetPassWarning:
+                raise CLIError('Terminal não consegue ocultar a chave.') from None
+            except CLIError as e:
+                print(f'{e} Tente novamente.', file=sys.stderr)
 
 def archive_path():
     p=Path(sys.argv[0]).resolve()
@@ -158,6 +164,35 @@ def archive_path():
 
 def launcher_bin(home):
     return home/'bin' if os.name=='nt' else Path.home()/'.local/bin'
+
+def add_to_windows_path(current, directory):
+    import ntpath
+    norm = lambda value: ntpath.normcase(ntpath.normpath(value.strip().strip('"')))
+    if any(norm(part) == norm(directory) for part in current.split(';') if part.strip()):
+        return current
+    return current.rstrip(';') + (';' if current.rstrip(';') else '') + directory
+
+def register_windows_path(directory):
+    import winreg
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, 'Environment', 0, winreg.KEY_READ | winreg.KEY_WRITE) as key:
+        try: current, kind = winreg.QueryValueEx(key, 'Path')
+        except FileNotFoundError: current, kind = '', winreg.REG_EXPAND_SZ
+        updated = add_to_windows_path(current, str(directory))
+        if updated != current: winreg.SetValueEx(key, 'Path', 0, kind, updated)
+    os.environ['PATH'] = add_to_windows_path(os.environ.get('PATH', ''), str(directory))
+    try:
+        import ctypes
+        ctypes.windll.user32.SendMessageTimeoutW(0xffff, 0x001a, 0, 'Environment', 2, 5000, None)
+    except (AttributeError, OSError): pass
+
+def register_posix_path(profile):
+    marker = '# Axurion CLI PATH'
+    line = 'export PATH="$HOME/.local/bin:$PATH"'
+    text = profile.read_text(encoding='utf-8') if profile.exists() else ''
+    if marker not in text:
+        with profile.open('a', encoding='utf-8') as f:
+            if text and not text.endswith('\n'): f.write('\n')
+            f.write(f'\n{marker}\n{line}\n')
 
 def install_archive(home, source=None, preserve_launcher=False):
     home=home.expanduser().resolve()
@@ -291,8 +326,8 @@ def choose_storage(explicit,old=None):
     if old: return old
     if keyring_backend(): return 'keyring'
     if not sys.stdin.isatty(): raise CLIError('Sem cofre disponível. Escolha --storage env ou --storage file explicitamente.')
-    print('Cofre do sistema indisponível. A chave pode ficar no ambiente ou em arquivo local NÃO criptografado.')
-    choice=input('Armazenamento [env/file, padrão env]: ').strip().lower() or 'env'
+    print('Cofre do sistema indisponível. A chave pode ficar no ambiente ou em arquivo local NÃO criptografado, protegido pelas permissões do usuário.')
+    choice=input('Armazenamento [file/env, padrão file]: ').strip().lower() or 'file'
     if choice not in ('env','file'): raise CLIError('Escolha env ou file.')
     return choice
 
@@ -474,7 +509,24 @@ def main(argv=None):
             updater.background_worker(home,__version__,atomic); return 0
         if args.cmd not in ('update','_token'): updater.background(home,__version__,atomic)
         if args.cmd=='install' and not args.harness and not args.all:
-            _,launch=install_archive(home,preserve_launcher=not args.refresh_launcher); print(f'Comando instalado: {launch}\nSe necessário, adicione {launch.parent} ao PATH do usuário.')
+            _,launch=install_archive(home,preserve_launcher=not args.refresh_launcher)
+            if os.name == 'nt':
+                try:
+                    register_windows_path(launch.parent)
+                    print(f'Comando instalado: {launch}\nPATH do usuário configurado. Abra um novo terminal para usar axurion.')
+                except OSError as e:
+                    print(f'Aviso: não foi possível configurar o PATH automaticamente: {e}. Adicione {launch.parent} ao PATH do usuário.', file=sys.stderr)
+            else:
+                shell = Path(os.environ.get('SHELL', '')).name
+                profile = Path.home() / ('.zshrc' if shell == 'zsh' else '.bashrc')
+                if shell in ('bash', 'zsh'):
+                    try:
+                        register_posix_path(profile)
+                        print(f'Comando instalado: {launch}\nPATH configurado em {profile}. Abra um novo terminal para usar axurion.')
+                    except OSError as e:
+                        print(f'Aviso: não foi possível configurar {profile}: {e}. Adicione {launch.parent} ao PATH.', file=sys.stderr)
+                else:
+                    print(f'Comando instalado: {launch}\nAdicione {launch.parent} ao PATH do seu shell.')
             if args.refresh_launcher:
                 profile=codex_home()/'axurion.config.toml'
                 if profile.exists():

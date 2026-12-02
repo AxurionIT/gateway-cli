@@ -1,12 +1,37 @@
 param([switch]$Offline, [switch]$NoSetup)
 $ErrorActionPreference = 'Stop'
-$Version = '1.2.0-beta.11'
+$Version = '1.2.0-beta.12'
 $Base = "https://github.com/AxurionIT/gateway-cli/releases/download/v$Version"
-$PythonCommand = Get-Command python -ErrorAction SilentlyContinue
-if ($PythonCommand) { $Python = $PythonCommand.Source; $Prefix = @() }
-else { $Python = (Get-Command py -ErrorAction Stop).Source; $Prefix = @('-3') }
-& $Python @Prefix -c 'import sys; sys.exit(0 if sys.version_info >= (3,11) else "Python 3.11+ required")'
-if ($LASTEXITCODE -ne 0) { throw 'Python 3.11+ necessário.' }
+function Find-Python {
+    $Candidates = @()
+    $Launcher = Get-Command py.exe -ErrorAction SilentlyContinue
+    if ($Launcher) { $Candidates += ,@($Launcher.Source, '-3') }
+    $Command = Get-Command python.exe -ErrorAction SilentlyContinue
+    if ($Command) { $Candidates += ,@($Command.Source) }
+    $Candidates += ,@((Join-Path $env:LOCALAPPDATA 'Programs\Python\Python313\python.exe'))
+    foreach ($Candidate in $Candidates) {
+        if ($Candidate[0] -like '*WindowsApps*') { continue }
+        if ($Candidate[0] -like '*\*' -and -not (Test-Path -LiteralPath $Candidate[0])) { continue }
+        $Arguments = @($Candidate | Select-Object -Skip 1)
+        & $Candidate[0] @Arguments -c 'import sys; sys.exit(0 if sys.version_info >= (3,11) else 1)' 2>$null
+        if ($LASTEXITCODE -eq 0) { return ,$Candidate }
+    }
+    return $null
+}
+$Selected = Find-Python
+if (-not $Selected) {
+    if ($Offline) { throw 'Python 3.11+ necessário no modo offline. Instale-o antes de continuar.' }
+    $Winget = Get-Command winget.exe -ErrorAction SilentlyContinue
+    if (-not $Winget) { throw 'Python 3.11+ necessário. Instale Python pelo site python.org e execute novamente; winget não está disponível.' }
+    $Answer = Read-Host 'Python 3.11+ não encontrado. Instalar Python 3.13 com winget? [s/N]'
+    if ($Answer -notmatch '^(s|sim|y|yes)$') { throw 'Instalação cancelada. Instale Python 3.11+ e execute novamente.' }
+    & $Winget.Source install --id Python.Python.3.13 --exact --source winget --scope user --accept-package-agreements --accept-source-agreements --disable-interactivity
+    if ($LASTEXITCODE -ne 0) { throw 'Falha ao instalar Python com winget. Instale Python 3.11+ e execute novamente.' }
+    $Selected = Find-Python
+    if (-not $Selected) { throw 'Python instalado, mas não localizado. Abra um novo PowerShell e execute novamente.' }
+}
+$Python = $Selected[0]
+$Prefix = @($Selected | Select-Object -Skip 1)
 $Temp = Join-Path ([IO.Path]::GetTempPath()) ('axurion-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $Temp | Out-Null
 try {

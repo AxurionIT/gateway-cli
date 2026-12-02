@@ -32,7 +32,7 @@ class MockHandler(BaseHTTPRequestHandler):
 class Tests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory(); self.root=Path(self.tmp.name); self.home=self.root/'app'; self.ch=self.root/'codex'; self.ch.mkdir(); self.base=self.ch/'config.toml'; self.base.write_text('model = "original"\n',encoding='utf-8')
-        self.env=patch.dict(os.environ,{'CODEX_HOME':str(self.ch),'AXURION_HOME':str(self.home)},clear=False); self.env.start(); os.environ.pop('AXURION_API_KEY',None)
+        self.env=patch.dict(os.environ,{'CODEX_HOME':str(self.ch),'AXURION_HOME':str(self.home),'HOME':str(self.root)},clear=False); self.env.start(); os.environ.pop('AXURION_API_KEY',None)
         self.c={'base_url':'https://ai.example.test/v1','model':'astra-coding','effort':'medium','storage':'file'}
         self.background=patch('gateway_cli.cli.updater.background'); self.background.start()
     def tearDown(self): self.background.stop(); self.env.stop(); self.tmp.cleanup()
@@ -40,6 +40,25 @@ class Tests(unittest.TestCase):
         o,e=io.StringIO(),io.StringIO()
         with contextlib.redirect_stdout(o),contextlib.redirect_stderr(e): rc=cli.main(list(args))
         return rc,o.getvalue(),e.getvalue()
+    def test_windows_path_addition_is_idempotent(self):
+        self.assertEqual(cli.add_to_windows_path(r'C:\Tools;C:\Other', 'c:\\tools\\'), r'C:\Tools;C:\Other')
+        self.assertEqual(cli.add_to_windows_path(r'C:\Tools', r'C:\Axurion\bin'), r'C:\Tools;C:\Axurion\bin')
+
+    def test_posix_path_setup_is_idempotent(self):
+        profile = self.root / '.zshrc'
+        cli.register_posix_path(profile)
+        cli.register_posix_path(profile)
+        self.assertEqual(profile.read_text().count('# Axurion CLI PATH'), 1)
+        self.assertIn('export PATH="$HOME/.local/bin:$PATH"', profile.read_text())
+
+    def test_storage_defaults_to_persistent_file_when_vault_unavailable(self):
+        with patch.object(cli, 'keyring_backend', return_value=None), patch.object(cli.sys.stdin, 'isatty', return_value=True), patch('builtins.input', return_value=''):
+            self.assertEqual(cli.choose_storage(None), 'file')
+
+    def test_secret_prompt_retries_invalid_key(self):
+        with patch.object(cli.sys.stdin, 'isatty', return_value=True), patch.object(cli.getpass, 'getpass', side_effect=['bad key', 'valid-key']), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(cli.secret_prompt(), 'valid-key')
+
     def test_url_default_path(self): self.assertEqual(cli.normalize_url('https://a.example/'),'https://a.example/v1')
     def test_url_rejects_remote_http(self):
         with self.assertRaises(cli.CLIError): cli.normalize_url('http://192.168.0.1:8317/v1')
