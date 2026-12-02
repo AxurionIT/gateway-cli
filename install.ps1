@@ -1,6 +1,6 @@
 param([switch]$Offline, [switch]$NoSetup)
 $ErrorActionPreference = 'Stop'
-$Version = '1.2.0-beta.13'
+$Version = '1.2.0-beta.14'
 $Base = "https://github.com/AxurionIT/gateway-cli/releases/download/v$Version"
 function Find-Python {
     $Candidates = @()

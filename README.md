@@ -1,4 +1,4 @@
-# Axurion Gateway CLI · v1.2.0-beta.13
+# Axurion Gateway CLI · v1.2.0-beta.14
 
 A cross-platform client for the Axurion AI Gateway, built around CLIProxyAPI and virtual models such as `astra-coding`. The server remains responsible for quota-aware routing, fallbacks, and session affinity.
 
@@ -9,19 +9,19 @@ Install the Gateway CLI and Axurion OpenCode together. Choose your terminal and 
 ### macOS / Linux
 
 ```sh
-curl -fsSL --proto '=https' --proto-redir '=https' https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.13/install.sh | bash
+curl -fsSL --proto '=https' --proto-redir '=https' https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.14/install.sh | bash
 ```
 
 ### Windows · PowerShell
 
 ```powershell
-$installer = Join-Path $env:TEMP 'axurion-install.ps1'; Invoke-WebRequest -Uri 'https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.13/install.ps1' -OutFile $installer -ErrorAction Stop; & $installer
+$installer = Join-Path $env:TEMP 'axurion-install.ps1'; Invoke-WebRequest -Uri 'https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.14/install.ps1' -OutFile $installer -ErrorAction Stop; & $installer
 ```
 
 ### Windows · CMD
 
 ```cmd
-powershell -NoProfile -Command "$installer = Join-Path $env:TEMP 'axurion-install.ps1'; Invoke-WebRequest -Uri 'https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.13/install.ps1' -OutFile $installer -ErrorAction Stop; & $installer"
+powershell -NoProfile -Command "$installer = Join-Path $env:TEMP 'axurion-install.ps1'; Invoke-WebRequest -Uri 'https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.14/install.ps1' -OutFile $installer -ErrorAction Stop; & $installer"
 ```
 
 After installation, open a **new terminal** and run `axurion`. When prompted, enter your Gateway URL and API key. To check the selected executable, run `axurion doctor opencode`.
@@ -83,6 +83,21 @@ Another option for developers: run `pipx install '.[secure]'` in the source fold
 The standard online installation automatically installs the customized OpenCode binary from the latest stable Axurion fork release, even if official OpenCode is already installed. If installation fails, the Gateway CLI remains installed, the installer reports failure, and you can retry with `axurion install-opencode`. Run that command later to update the fork. The release archive is checked against its SHA-256 file (from the same release, not an independent signature). The executable is installed alongside the Gateway CLI as `axurion-opencode`; add that directory to PATH. No existing `opencode` executable is replaced. If there is no published fork release yet, installation reports an error and leaves existing binaries untouched.
 
 When OpenCode is the selected harness, `axurion` and `axurion opencode` use `axurion-opencode` from PATH or the managed installation directory. If unavailable, the official `opencode` is offered only with explicit interactive confirmation; it is never selected silently. `axurion doctor opencode` reports the chosen executable and version. Existing OpenCode configuration and data are shared; the customized binary disables OpenCode's automatic updater when launched by the Gateway CLI so updates are managed with `axurion install-opencode`.
+
+### Orchestrator Kit
+
+Axurion OpenCode sessions automatically use the Orchestrator Kit when the selected Gateway model is confirmed in the model catalogue. The first launch downloads a pinned, SHA-256-verified kit; existing installations are preserved. If the kit or catalogue is unavailable, the CLI warns and launches without automatic Orchestrator activation. Existing Orchestrator configuration takes precedence. Pass `--no-orchestrator` to disable automatic activation for one launch. On resume, the session's agent and primary model are not overridden, but the kit's delegated tiers use the Gateway model currently configured. The CLI does not change your shared OpenCode configuration.
+
+### Optional OpenCode plugins
+
+Context7 and Superpowers can be installed explicitly with the native plugin manager:
+
+```sh
+axurion plugin add @upstash/context7-opencode@0.2.2
+axurion plugin add 'superpowers@git+https://github.com/obra/superpowers.git'
+```
+
+Context7 connects to an external service and may require authentication via `/mcps`. The Superpowers package listed as `superpowers-opencode-fork-dev-test` targets OpenCode V1; the command above uses the official V2-compatible plugin instead. These commands modify your global OpenCode configuration and require network access.
 
 ### OpenCode plugins
 

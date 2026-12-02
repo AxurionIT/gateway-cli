@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0-beta.14 — Orchestrator
+
+- Restore the automatic Orchestrator Kit integration lost in beta.13, preserving existing user configuration.
+- Document optional Context7 and OpenCode V2 Superpowers installation.
+
 ## 1.2.0-beta.13 — Instalação unificada
 
 - Instala automaticamente o Axurion OpenCode junto com o Gateway CLI e preserva o OpenCode oficial.

@@ -21,7 +21,8 @@ import zipfile
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
-from . import __version__, updater, opencode_install
+from . import __version__, updater, opencode_install, orchestrator_kit
+from .harnesses import jsonc
 from .core.model_registry import parse_catalogue
 from .harnesses import HARNESSES
 
@@ -432,6 +433,7 @@ def build_parser():
     p.add_argument('--version',action='version',version=__version__); p.add_argument('--home',type=Path,help=argparse.SUPPRESS)
     p.add_argument('--model'); p.add_argument('--effort',choices=EFFORTS)
     p.add_argument('--yolo',action='store_true',help='Ativar aprovações automáticas nativas somente nesta sessão (reduz proteções).')
+    p.add_argument('--no-orchestrator',action='store_true',help='Desativar integração automática do Orchestrator nesta execução.')
     sp=p.add_subparsers(dest='cmd')
     s=sp.add_parser('setup',help='Configurar URL, chave e perfil Codex'); s.add_argument('--url'); s.add_argument('--model'); s.add_argument('--effort',choices=EFFORTS); s.add_argument('--storage',choices=('keyring','file','env'))
     s=sp.add_parser('install',help='Instalar launcher ou integrar harness'); s.add_argument('harness',nargs='?',choices=tuple(HARNESSES)); s.add_argument('--all',action='store_true'); s.add_argument('--setup',action='store_true'); s.add_argument('--offline',action='store_true'); s.add_argument('--storage',choices=('keyring','file','env')); s.add_argument('--refresh-launcher',action='store_true',help=argparse.SUPPRESS)
@@ -442,12 +444,13 @@ def build_parser():
     sp.add_parser('install-opencode',help='Instalar ou atualizar Axurion OpenCode a partir das releases do fork')
     for name in ('plugin', 'mcp'):
         s=sp.add_parser(name,help=f'Repassar comandos {name} ao OpenCode'); s.add_argument('args',nargs=argparse.REMAINDER)
-    sp.add_parser('continue',help='Retomar a última sessão do harness padrão')
-    s=sp.add_parser('resume',help='Selecionar ou retomar sessão do harness padrão'); s.add_argument('session_id',nargs='?')
+    s=sp.add_parser('continue',help='Retomar a última sessão do harness padrão'); s.add_argument('--no-orchestrator',action='store_true',default=argparse.SUPPRESS)
+    s=sp.add_parser('resume',help='Selecionar ou retomar sessão do harness padrão'); s.add_argument('session_id',nargs='?'); s.add_argument('--no-orchestrator',action='store_true',default=argparse.SUPPRESS)
     for command in ('sync', 'uninstall'):
         s=sp.add_parser(command); s.add_argument('harness',nargs='?',choices=tuple(HARNESSES))
     for name in ('opencode', 'pi', 'claude'):
         s=sp.add_parser(name,description='Iniciar harness; use continue ou resume [ID] para retomada nativa.'); s.add_argument('--model',default=argparse.SUPPRESS); s.add_argument('--effort',choices=EFFORTS,default=argparse.SUPPRESS); s.add_argument('--yolo',action='store_true',default=argparse.SUPPRESS,help='Ativar aprovações automáticas nativas nesta sessão.'); s.add_argument('args',nargs=argparse.REMAINDER)
+    s=sp.choices['opencode']; s.add_argument('--no-orchestrator',action='store_true',default=argparse.SUPPRESS); s.add_argument('--agent',default=argparse.SUPPRESS)
     sp.add_parser('login',help='Cadastrar ou trocar chave local'); sp.add_parser('logout',help='Remover chave armazenada'); sp.add_parser('config',help='Mostrar configuração sem segredos'); sp.add_parser('doctor',help='Diagnóstico local sem rede').add_argument('harness',nargs='?',choices=tuple(HARNESSES)); sp.add_parser('dashboard',help='Abrir painel do gateway'); sp.add_parser('profile',help='Recriar perfil Codex gerenciado'); sp.add_parser('_token',help=argparse.SUPPRESS)
     for name in ('models','status','usage'):
         s=sp.add_parser(name,help={'models':'Listar modelos sem inferência','status':'Testar autenticação/conectividade sem inferência','usage':'Mostrar consumo local e link do painel'}[name]); s.add_argument('--json',action='store_true')
@@ -464,7 +467,7 @@ def native_resume(harness, arguments):
     # the next token, so guessing past it could mistake a value for a flag.
     values = {
         'codex': {'-c', '--config', '-m', '--model', '-p', '--profile', '-C', '--cd', '-s', '--sandbox', '-a', '--ask-for-approval', '--enable', '--disable', '--remote', '--remote-auth-token-env', '--local-provider', '--add-dir'},
-        'opencode': {'--server', '--prompt', '--log-level'},
+        'opencode': {'--server', '--prompt', '--log-level', '--agent'},
         'pi': {'--provider', '--model', '--thinking', '--mode', '--session-dir', '--agent-dir', '--system-prompt', '--append-system-prompt', '-e', '--extension'},
         'claude': {'--model', '--effort', '--system-prompt', '--append-system-prompt', '--settings', '--permission-mode', '--session-id', '--agent', '-n', '--name'},
     }
@@ -502,7 +505,7 @@ def passthrough_offset(raw):
     while i < len(raw):
         arg = raw[i]
         if arg in ('plugin', 'mcp'): return i
-        if arg == '--yolo':
+        if arg in ('--yolo', '--no-orchestrator'):
             i += 1
         elif arg in ('--home', '--model', '--effort'):
             i += 2
@@ -511,6 +514,68 @@ def passthrough_offset(raw):
         else:
             break
     return None
+
+
+def opencode_directory(arguments):
+    values = {'--server', '--prompt', '--log-level', '--agent', '--session', '-s'}
+    switches = {'--standalone', '--auto', '--print-logs', '--continue', '-c', '--yolo', '--dangerously-skip-permissions'}
+    directory = None
+    i = 0
+    positional = False
+    while i < len(arguments):
+        arg = arguments[i]
+        if arg == '--' and not positional:
+            positional = True
+        elif not positional and arg.startswith('-'):
+            option = arg.split('=', 1)[0]
+            if option in values:
+                if '=' not in arg:
+                    i += 1
+                    if i >= len(arguments): raise ValueError('opção sem valor; diretório não identificado')
+            elif option not in switches:
+                raise ValueError('opção desconhecida; diretório não identificado')
+        elif directory is None:
+            if not positional and arg in ('run', 'mini'):
+                raise ValueError('subcomando OpenCode; integração automática não aplicada')
+            directory = Path(arg).resolve()
+        else:
+            raise ValueError('múltiplos argumentos posicionais; diretório não identificado')
+        i += 1
+    return directory or Path.cwd()
+
+
+def orchestrator_config(home, env, overrides, resume, directory, model):
+    # Inline config has highest precedence, so inspect the usual file sources
+    # before choosing a default or adding a potentially duplicate plugin.
+    directories = [Path('/Library/Application Support/opencode') if sys.platform == 'darwin' else Path(os.environ.get('ProgramData', 'C:/ProgramData'))/'opencode' if os.name == 'nt' else Path('/etc/opencode'),
+                   (Path(os.environ['XDG_CONFIG_HOME']) if 'XDG_CONFIG_HOME' in os.environ else Path.home()/'.config')/'opencode']
+    if env.get('OPENCODE_CONFIG_DIR'): directories.append(Path(env['OPENCODE_CONFIG_DIR']).expanduser())
+    for parent in (directory, *directory.parents):
+        directories.extend([parent, parent/'.opencode'])
+    paths = [directory/name for directory in directories for name in ('opencode.json', 'opencode.jsonc')]
+    # Project IDs belong to OpenCode and can depend on its database and VCS.
+    # Conservatively inspect every personal overlay instead of guessing the ID.
+    overlays = (Path(env['XDG_CONFIG_HOME']) if 'XDG_CONFIG_HOME' in env else Path.home()/'.config')/'opencode'/'project'
+    if overlays.is_dir():
+        paths.extend(path/name for path in overlays.iterdir() if path.is_dir() for name in ('opencode.json', 'opencode.jsonc'))
+    if env.get('OPENCODE_CONFIG'): paths.append(Path(env['OPENCODE_CONFIG']).expanduser())
+    configs = [overrides]
+    for path in paths:
+        if path.is_file(): configs.append(jsonc.loads(path.read_text(encoding='utf-8')))
+    for config in configs:
+        for key in ('plugin', 'plugins'):
+            plugins = config.get(key, [])
+            if not isinstance(plugins, list): raise ValueError('lista de plugins inválida')
+            for plugin in plugins:
+                package = plugin.get('package', '') if isinstance(plugin, dict) else plugin[0] if isinstance(plugin, list) and plugin else plugin
+                if isinstance(package, str) and 'orchestrator' in package.lower():
+                    raise ValueError('plugin Orchestrator já configurado pelo usuário')
+    installed = orchestrator_kit.install(home/'orchestrator-kit')
+    overrides.setdefault('plugins', []).append({'package': str(installed/'plugin'), 'options': {'models': {
+        tier: f'axurion/{model}' for tier in ('TIER_ROUTER', 'TIER_FAST', 'TIER_REASONING', 'TIER_CODE', 'TIER_REVIEW')
+    }}})
+    if not resume and not any('default_agent' in config for config in configs):
+        overrides['default_agent'] = 'orchestrator'
 
 
 def main(argv=None):
@@ -720,7 +785,8 @@ def main(argv=None):
             # Strip wrapper permission flag before recognizing simplified resume forms.
             boundary=rest.index('--') if '--' in rest else len(rest)
             before=rest[:boundary]; yolo=args.yolo or '--yolo' in before
-            rest=[x for x in before if x != '--yolo'] + rest[boundary:]
+            no_orchestrator=args.no_orchestrator or (selected == 'opencode' and '--no-orchestrator' in before)
+            rest=[x for x in before if x != '--yolo' and not (selected == 'opencode' and x == '--no-orchestrator')] + rest[boundary:]
             resume = bool(rest and rest[0] in ('continue','resume'))
             if resume:
                 action=rest[0]; session=rest[1] if action == 'resume' and len(rest)>1 and not rest[1].startswith('-') else None
@@ -734,6 +800,7 @@ def main(argv=None):
                 elif selected == 'pi': rest=(['--continue'] if action == 'continue' else ['--session',session] if session else ['--resume'])+extra
                 else: rest=(['--continue'] if action == 'continue' else ['--resume',session] if session else ['--resume'])+extra
             if rest[:1]==['--']: rest=rest[1:]
+            if selected == 'opencode' and hasattr(args, 'agent'): rest=['--agent', args.agent, *rest]
             resume = resume or native_resume(selected, rest)
             if yolo and selected=='pi': raise CLIError('Pi: --yolo não é suportado; não há opção nativa equivalente verificada.')
             flags={'opencode':'--auto','codex':'--dangerously-bypass-approvals-and-sandbox','claude':'--dangerously-skip-permissions'}
@@ -759,6 +826,7 @@ def main(argv=None):
                 if (not resume or args.model) and not model.lower().startswith('claude-'): raise CLIError('Claude Code exige um ID de modelo Claude explícito; compatibilidade do gateway não verificada.')
                 command=([exe, *(['--model',model] if args.model else []), *(['--effort',effort] if args.effort else []), *rest] if resume else adapter.command(exe,model,effort,rest))
             else: command=adapter.command(exe,model,effort,rest)
+            axurion_opencode = selected == 'opencode' and Path(exe).name.lower().startswith('axurion-opencode')
             if not adapter.configured(home):
                 if not sys.stdin.isatty() or input(f'Configurar integração {adapter.display_name} agora? [S/n] ').strip().lower() not in ('', 's', 'sim', 'y', 'yes'):
                     raise CLIError(f'Integração não configurada. Execute axurion install {selected}.')
@@ -775,25 +843,33 @@ def main(argv=None):
                 env.pop('ANTHROPIC_API_KEY',None)
             else: env['AXURION_API_KEY']=key
 
-            if selected == 'opencode' and (not resume or args.model or args.effort):
-                overrides = json.loads(
-                    env.get('OPENCODE_CONFIG_CONTENT') or '{}'
-                )
-
-                if not resume or args.model:
-                    overrides['model'] = f'axurion/{model}'
-
-                if not resume or args.effort:
-                    model_config = (
-                        overrides
-                        .setdefault('providers', {})
-                        .setdefault('axurion', {})
-                        .setdefault('models', {})
-                        .setdefault(model, {})
-                    )
-                    model_config.setdefault('body', {})['reasoning_effort'] = effort
-
-                env['OPENCODE_CONFIG_CONTENT'] = json.dumps(overrides)
+            if selected == 'opencode':
+                try:
+                    overrides = jsonc.loads(env.get('OPENCODE_CONFIG_CONTENT') or '{}')
+                except ValueError:
+                    overrides = None
+                    print('Aviso: OPENCODE_CONFIG_CONTENT inválido; configuração preservada, Orchestrator desativado.', file=sys.stderr)
+                if overrides is not None:
+                    if not resume or args.model:
+                        overrides['model'] = f'axurion/{model}'
+                    if not resume or args.effort:
+                        candidate = json.loads(json.dumps(overrides))
+                        try:
+                            model_config = candidate.setdefault('providers', {}).setdefault('axurion', {}).setdefault('models', {}).setdefault(model, {})
+                            model_config.setdefault('body', {})['reasoning_effort'] = effort
+                            overrides = candidate
+                        except (AttributeError, TypeError):
+                            print('Aviso: configuração inline de modelo conflitante; preservada.', file=sys.stderr)
+                    if axurion_opencode and not no_orchestrator:
+                        try:
+                            catalogue = parse_catalogue(request(c, key, '/models')[0])
+                            if not any(item.id == model for item in catalogue):
+                                raise ValueError(f'modelo selecionado {model} não confirmado no catálogo')
+                            orchestrator_config(home, env, overrides, resume or any(x == '--agent' or x.startswith('--agent=') for x in rest), opencode_directory(rest), model)
+                        except (CLIError, ValueError, OSError, urllib.error.URLError, zipfile.BadZipFile) as e:
+                            print(f'Aviso: Orchestrator indisponível ({e}); lançamento legado preservado.', file=sys.stderr)
+                    if not resume or args.model or args.effort or overrides != jsonc.loads(env.get('OPENCODE_CONFIG_CONTENT') or '{}'):
+                        env['OPENCODE_CONFIG_CONTENT'] = json.dumps(overrides)
             if yolo:
                 detail={'opencode':'permissões não negadas explicitamente serão aprovadas automaticamente', 'claude':'verificações de permissão serão ignoradas'}[selected]
                 print(f'Aviso: YOLO ativo — {detail}; políticas e restrições externas permanecem aplicáveis.',file=sys.stderr)

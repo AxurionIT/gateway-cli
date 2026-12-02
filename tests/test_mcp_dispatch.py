@@ -17,6 +17,8 @@ class MCPDispatchTests(unittest.TestCase):
             (['mcp', 'add', 'nome', '--url', 'https://example.test/a b', '--', 'header=valor'],
              ['mcp', 'add', 'nome', '--url', 'https://example.test/a b', '--', 'header=valor']),
             (['--home=/unused', '--model', 'x', '--effort=high', '--yolo', 'mcp', '--help'], ['mcp', '--help']),
+            (['--no-orchestrator', 'mcp', 'list'], ['mcp', 'list']),
+            (['--no-orchestrator', 'plugin', '--help'], ['plugin', '--help']),
             (['--home', '/unused', 'plugin', '--unknown', '--', 'a b'], ['plugin', '--unknown', '--', 'a b']),
         ]
         for args, expected in cases:
