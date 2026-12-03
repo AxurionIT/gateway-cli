@@ -117,7 +117,7 @@ class Tests(unittest.TestCase):
         for k in ['','a b','a\nb']:
             with self.assertRaises(cli.CLIError): cli.valid_key(k)
     def test_setup_offline(self):
-        with patch('gateway_cli.cli.secret_prompt',return_value='fake-key'),patch('gateway_cli.cli.request',side_effect=AssertionError('network forbidden')):
+        with patch('gateway_cli.cli.secret_prompt',return_value='fake-key'),patch('gateway_cli.cli.request',side_effect=AssertionError('network forbidden')),patch.object(cli.sys.stdin,'isatty',return_value=False):
             rc,out,err=self.out('setup','--url',self.c['base_url'],'--storage','file'); self.assertEqual(rc,0,err); self.assertIn('Nenhuma inferência',out)
     def test_usage_scope(self):
         cli.save_config(self.home,self.c); cli.append_usage(self.home,self.c,{'usage':{'total_tokens':5}},12,'astra-coding','medium'); rc,out,err=self.out('usage','--json'); self.assertEqual(json.loads(out)['total_tokens_reported'],5)
@@ -133,7 +133,8 @@ class Tests(unittest.TestCase):
         try:
             c=dict(self.c,base_url=f'http://127.0.0.1:{srv.server_port}/v1'); cli.save_config(self.home,c); cli.store_key(self.home,'file','fake-key')
             self.assertIn('astra-coding',self.out('models')[1]); self.assertEqual(self.out('status')[0],0); self.assertTrue(all(x[0]=='/v1/models' for x in MockHandler.calls))
-            self.assertEqual(self.out('test')[0],0); self.assertEqual(len(MockHandler.calls),2)
+            with patch.object(cli.sys.stdin, 'isatty', return_value=False):
+                self.assertEqual(self.out('test')[0],0); self.assertEqual(len(MockHandler.calls),2)
             rc,o,e=self.out('test','--yes','--effort','high'); self.assertEqual(rc,0,e); self.assertEqual(MockHandler.calls[-1][2]['reasoning']['effort'],'high'); self.assertTrue(MockHandler.calls[-1][3].startswith('axurion-probe-'))
             self.assertEqual(self.out('test','--yes','--protocol','chat')[0],0); self.assertEqual(MockHandler.calls[-1][2]['reasoning_effort'],'medium')
             with self.assertRaises(cli.HTTPError) as ctx: cli.request(c,'bad','/models')

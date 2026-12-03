@@ -1,6 +1,8 @@
 import concurrent.futures
 import hashlib
 import io
+import errno
+import os
 import threading
 from pathlib import Path
 import stat
@@ -53,10 +55,24 @@ class OrchestratorKitTests(unittest.TestCase):
             kit.install(self.root)
         self.assertFalse(self.root.exists())
 
+    def test_archive_without_plugin_directory_is_rejected(self):
+        for index, entries in enumerate([[("bin/run", "hello")], [("plugin", "not a directory")]]):
+            self.root = Path(self.tmp.name) / f"kits-{index}"
+            with self.subTest(entries=entries):
+                with self.assertRaisesRegex(kit.InstallError, "plugin"):
+                    self.install(archive(entries))
+                self.assertFalse((self.root / "v1.2.3").exists())
+
+    def test_plugin_without_manifest_is_rejected(self):
+        data = archive([("plugin/agents/default.md", "trusted")])
+        with self.assertRaisesRegex(kit.InstallError, "package.json"):
+            self.install(data)
+        self.assertFalse((self.root / "v1.2.3").exists())
+
     def test_install_and_preserve_existing_files(self):
         self.root.mkdir()
         (self.root / "notes").write_text("keep")
-        data = archive([("bin/run", "hello"), ("data/file", "world")])
+        data = archive([("bin/run", "hello"), ("data/file", "world"), ("plugin/agents/default.md", "trusted"), ("plugin/package.json", "{}")])
         result = self.install(data)
         self.assertEqual((result / "bin/run").read_text(), "hello")
         self.assertEqual((self.root / "notes").read_text(), "keep")
@@ -69,7 +85,7 @@ class OrchestratorKitTests(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in self.root.iterdir()), ["notes", "v1.2.3"])
 
     def test_extra_plugin_assets_and_directories_are_rejected_without_removal(self):
-        data = archive([("plugin/agents/default.md", "trusted")])
+        data = archive([("plugin/agents/default.md", "trusted"), ("plugin/package.json", "{}")])
         result = self.install(data)
         extra = result / "plugin/agents/injected.md"
         extra.write_text("untrusted agent")
@@ -85,7 +101,7 @@ class OrchestratorKitTests(unittest.TestCase):
         self.assertEqual((result / "plugin/agents/default.md").read_text(), "trusted")
 
     def test_corruption_and_unmanaged_directory_are_not_modified(self):
-        data = archive([("bin/run", "hello")])
+        data = archive([("bin/run", "hello"), ("plugin/agents/default.md", "trusted"), ("plugin/package.json", "{}")])
         result = self.install(data)
         (result / "bin/run").write_text("corrupt")
         with self.assertRaises(kit.InstallError):
@@ -99,7 +115,7 @@ class OrchestratorKitTests(unittest.TestCase):
         self.assertFalse((result / ".orchestrator-kit.zip").exists())
 
     def test_managed_file_symlink_and_missing_file_are_rejected(self):
-        data = archive([("bin/run", "hello")])
+        data = archive([("bin/run", "hello"), ("plugin/agents/default.md", "trusted"), ("plugin/package.json", "{}")])
         result = self.install(data)
         managed = result / "bin/run"
         managed.unlink()
@@ -116,7 +132,7 @@ class OrchestratorKitTests(unittest.TestCase):
         self.assertEqual(outside.read_text(), "hello")
 
     def test_corrupt_cache_rejected_offline_without_modification(self):
-        data = archive([("run", "hello")])
+        data = archive([("run", "hello"), ("plugin/agents/default.md", "trusted"), ("plugin/package.json", "{}")])
         result = self.install(data)
         cached = result / ".orchestrator-kit.zip"
         cached.write_bytes(b"corrupt")
@@ -127,7 +143,7 @@ class OrchestratorKitTests(unittest.TestCase):
         self.assertEqual((result / "run").read_text(), "hello")
 
     def test_unmanaged_matching_content_without_cache_is_rejected(self):
-        data = archive([("run", "hello")])
+        data = archive([("run", "hello"), ("plugin/agents/default.md", "trusted"), ("plugin/package.json", "{}")])
         target = self.root / "v1.2.3"
         target.mkdir(parents=True)
         (target / "run").write_text("hello")
@@ -136,7 +152,7 @@ class OrchestratorKitTests(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in target.iterdir()), ["run"])
 
     def test_concurrent_installs_reuse_winner(self):
-        data = archive([("bin/run", "hello")])
+        data = archive([("bin/run", "hello"), ("plugin/agents/default.md", "trusted"), ("plugin/package.json", "{}")])
         barrier = threading.Barrier(2)
         original = kit._publish
 
@@ -186,6 +202,56 @@ class OrchestratorKitTests(unittest.TestCase):
                 kit.install(self.root, artifact)
         with self.assertRaises(kit.InstallError):
             self.install(b"not a zip")
+
+    def test_linux_without_libc_renameat2_uses_exclusive_syscall(self):
+        self.root.mkdir()
+        source = self.root / "source"
+        target = self.root / "target"
+        source.mkdir()
+        (source / "file").write_text("trusted")
+
+        class Libc:
+            def syscall(self, number, src_fd, src, dst_fd, dst, flags):
+                self.assert_syscall_args(number, src_fd, src, dst_fd, dst, flags)
+                if target.exists():
+                    kit.ctypes.set_errno(errno.EEXIST)
+                    return -1
+                os.rename(os.fsdecode(src.value), os.fsdecode(dst.value))
+                return 0
+
+            def assert_syscall_args(self, number, src_fd, src, dst_fd, dst, flags):
+                assert number.value == 276 and src_fd.value == -100 and dst_fd.value == -100 and flags.value == 1
+                assert os.fsdecode(src.value) == str(source) and os.fsdecode(dst.value) == str(target)
+
+        with patch.object(kit.sys, "platform", "linux"), patch("platform.machine", return_value="aarch64"), patch.object(kit.ctypes, "CDLL", return_value=Libc()):
+            kit._publish(source, target)
+            self.assertEqual((target / "file").read_text(), "trusted")
+            source.mkdir()
+            with self.assertRaises(kit.InstallError):
+                kit._publish(source, target)
+            self.assertEqual((target / "file").read_text(), "trusted")
+            self.assertTrue(source.is_dir())
+
+    @unittest.skipUnless(kit.sys.platform.startswith("linux"), "requires Linux syscall")
+    def test_linux_syscall_fallback_preserves_existing_directory(self):
+        libc = kit.ctypes.CDLL(None, use_errno=True)
+
+        class LibcWithoutRenameat2:
+            syscall = libc.syscall
+
+        self.root.mkdir()
+        source = self.root / "source"
+        target = self.root / "target"
+        source.mkdir()
+        (source / "file").write_text("trusted")
+        with patch.object(kit.ctypes, "CDLL", return_value=LibcWithoutRenameat2()):
+            kit._publish(source, target)
+            self.assertEqual((target / "file").read_text(), "trusted")
+            source.mkdir()
+            with self.assertRaises(kit.InstallError):
+                kit._publish(source, target)
+        self.assertTrue(source.is_dir())
+        self.assertEqual((target / "file").read_text(), "trusted")
 
     def test_publish_never_replaces_existing_empty_directory(self):
         self.root.mkdir()

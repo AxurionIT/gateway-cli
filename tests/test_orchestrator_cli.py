@@ -92,6 +92,141 @@ class OrchestratorCliTests(unittest.TestCase):
                     self.assertIn('inválido', warning)
                     cli.orchestrator_kit.install.assert_not_called()
 
+    def test_unresolved_plugin_identity_skips_automatic_orchestrator(self):
+        os.environ['PRIVATE_PLUGIN_NAME'] = 'secret-plugin-value'
+        entries = ('{env:PRIVATE_PLUGIN_NAME}', 'prefix-{file:/private/plugin-id}',
+                   {'package': '{env:PRIVATE_PLUGIN_NAME}', 'options': {'keep': True}},
+                   ['prefix-{file:/private/plugin-id}', {'keep': True}])
+        for source in ('inline', 'file'):
+            for key in ('plugin', 'plugins'):
+                for entry in entries:
+                    with self.subTest(source=source, key=key, entry=entry):
+                        original = {key: [entry], 'custom': {'keep': True}}
+                        content = json.dumps(original)
+                        path = self.home/'opencode.jsonc'
+                        if source == 'inline':
+                            os.environ['OPENCODE_CONFIG_CONTENT'] = content
+                            path.unlink(missing_ok=True)
+                        else:
+                            os.environ['OPENCODE_CONFIG_CONTENT'] = json.dumps({'custom_inline': True})
+                            path.write_text(content)
+                        cli.orchestrator_kit.install.reset_mock()
+                        command, env, warning = self.run_cli('opencode', str(self.home))
+                        self.assertEqual(command, ['/bin/axurion-opencode', '--standalone', str(self.home)])
+                        self.assertIn('Orchestrator indisponível', warning)
+                        self.assertNotIn('PRIVATE_PLUGIN_NAME', warning)
+                        self.assertNotIn('/private/plugin-id', warning)
+                        self.assertNotIn('secret-plugin-value', warning)
+                        inline = json.loads(env['OPENCODE_CONFIG_CONTENT'])
+                        self.assertNotIn('default_agent', inline)
+                        if source == 'inline':
+                            self.assertEqual(inline[key], original[key])
+                            self.assertEqual(inline['custom'], original['custom'])
+                        else:
+                            self.assertEqual(path.read_text(), content)
+                            self.assertNotIn('plugins', inline)
+                            self.assertTrue(inline['custom_inline'])
+                        cli.orchestrator_kit.install.assert_not_called()
+
+    def test_dynamic_top_level_key_skips_automatic_orchestrator(self):
+        os.environ['PRIVATE_FIELD'] = 'plugins'
+        os.environ['PRIVATE_SUFFIX'] = 'ins'
+        for source in ('inline', 'file'):
+            for key in ('{env:PRIVATE_FIELD}', 'plug{env:PRIVATE_SUFFIX}', '{file:/private/field-name}', 'plug{file:/private/field-name}'):
+                with self.subTest(source=source, key=key):
+                    original = {key: ['other'], 'custom': {'keep': True}}
+                    content = json.dumps(original)
+                    path = self.home/'opencode.jsonc'
+                    if source == 'inline':
+                        os.environ['OPENCODE_CONFIG_CONTENT'] = content
+                        path.unlink(missing_ok=True)
+                    else:
+                        os.environ['OPENCODE_CONFIG_CONTENT'] = json.dumps({'custom_inline': True})
+                        path.write_text(content)
+                    cli.orchestrator_kit.install.reset_mock()
+                    command, env, warning = self.run_cli('opencode', str(self.home))
+                    self.assertEqual(command, ['/bin/axurion-opencode', '--standalone', str(self.home)])
+                    self.assertIn('Orchestrator indisponível', warning)
+                    self.assertNotIn('PRIVATE_FIELD', warning)
+                    self.assertNotIn('PRIVATE_SUFFIX', warning)
+                    self.assertNotIn('/private/field-name', warning)
+                    self.assertNotIn('plugins', warning)
+                    inline = json.loads(env['OPENCODE_CONFIG_CONTENT'])
+                    self.assertNotIn('default_agent', inline)
+                    self.assertNotIn('plugins', inline)
+                    if source == 'inline':
+                        self.assertEqual(inline[key], original[key])
+                        self.assertEqual(inline['custom'], original['custom'])
+                    else:
+                        self.assertEqual(path.read_text(), content)
+                        self.assertTrue(inline['custom_inline'])
+                    cli.orchestrator_kit.install.assert_not_called()
+
+    def test_dynamic_plugin_object_key_skips_automatic_orchestrator(self):
+        os.environ['PRIVATE_FIELD'] = 'package'
+        os.environ['PRIVATE_SUFFIX'] = 'age'
+        for source in ('inline', 'file'):
+            for section in ('plugin', 'plugins'):
+                for key in ('{env:PRIVATE_FIELD}', 'pack{env:PRIVATE_SUFFIX}', '{file:/private/plugin-field}'):
+                    with self.subTest(source=source, section=section, key=key):
+                        original = {section: [{key: 'existing-orchestrator', 'options': {'keep': True}}]}
+                        content = json.dumps(original)
+                        path = self.home/'opencode.jsonc'
+                        if source == 'inline':
+                            os.environ['OPENCODE_CONFIG_CONTENT'] = content
+                            path.unlink(missing_ok=True)
+                        else:
+                            os.environ['OPENCODE_CONFIG_CONTENT'] = '{}'
+                            path.write_text(content)
+                        cli.orchestrator_kit.install.reset_mock()
+                        command, env, warning = self.run_cli('opencode', str(self.home))
+                        self.assertEqual(command, ['/bin/axurion-opencode', '--standalone', str(self.home)])
+                        self.assertIn('Orchestrator indisponível', warning)
+                        for secret in ('PRIVATE_FIELD', 'PRIVATE_SUFFIX', '/private/plugin-field', 'existing-orchestrator'):
+                            self.assertNotIn(secret, warning)
+                        inline = json.loads(env['OPENCODE_CONFIG_CONTENT'])
+                        self.assertNotIn('default_agent', inline)
+                        if source == 'inline':
+                            self.assertEqual(inline[section], original[section])
+                        else:
+                            self.assertEqual(path.read_text(), content)
+                            self.assertNotIn('plugins', inline)
+                        cli.orchestrator_kit.install.assert_not_called()
+
+    def test_duplicate_config_key_does_not_leak_in_warning(self):
+        content = '{"{env:PRIVATE_DUPLICATE}": 1, "{env:PRIVATE_DUPLICATE}": 2}'
+        for source in ('inline', 'file'):
+            with self.subTest(source=source):
+                path = self.home/'opencode.jsonc'
+                if source == 'inline':
+                    os.environ['OPENCODE_CONFIG_CONTENT'] = content
+                    path.unlink(missing_ok=True)
+                else:
+                    os.environ['OPENCODE_CONFIG_CONTENT'] = '{}'
+                    path.write_text(content)
+                cli.orchestrator_kit.install.reset_mock()
+                command, env, warning = self.run_cli('opencode', str(self.home))
+                self.assertEqual(command, ['/bin/axurion-opencode', '--standalone', str(self.home)])
+                self.assertIn('Orchestrator', warning)
+                self.assertNotIn('PRIVATE_DUPLICATE', warning)
+                if source == 'inline':
+                    self.assertEqual(env['OPENCODE_CONFIG_CONTENT'], content)
+                else:
+                    self.assertEqual(path.read_text(), content)
+                    self.assertNotIn('plugins', json.loads(env['OPENCODE_CONFIG_CONTENT']))
+                cli.orchestrator_kit.install.assert_not_called()
+
+    def test_reference_in_plugin_options_does_not_hide_plugin_identity(self):
+        os.environ['OPENCODE_CONFIG_CONTENT'] = json.dumps({'plugins': [
+            {'package': 'unrelated-plugin', 'options': {'token': '{env:SECRET_TOKEN}', '{env:OPTION_KEY}': 'value'}}
+        ]})
+        _, env, warning = self.run_cli('opencode', str(self.home))
+        config = json.loads(env['OPENCODE_CONFIG_CONTENT'])
+        self.assertNotIn('Orchestrator indisponível', warning)
+        self.assertEqual(config['plugins'][0]['options']['token'], '{env:SECRET_TOKEN}')
+        self.assertEqual(config['plugins'][0]['options']['{env:OPTION_KEY}'], 'value')
+        self.assertEqual(config['plugins'][1]['package'], str(self.home/'orchestrator-kit/v1/plugin'))
+
     def test_positional_directory_config_not_cwd(self):
         cwd = self.home/'cwd'
         target = self.home/'project'/'subdir'
@@ -163,7 +298,150 @@ class OrchestratorCliTests(unittest.TestCase):
                 command, env, warning = self.run_cli('opencode', '--', *args)
                 self.assertEqual(command, ['/bin/axurion-opencode', '--standalone', *args])
                 self.assertIn('subcomando OpenCode', warning)
-                self.assertNotIn('plugins', json.loads(env['OPENCODE_CONFIG_CONTENT']))
+                self.assertNotIn('plugins', json.loads(env.get('OPENCODE_CONFIG_CONTENT', '{}')))
+                cli.orchestrator_kit.install.assert_not_called()
+
+    def test_native_commands_skip_catalogue_and_kit(self):
+        for name in ('serve', 'models', 'stats', 'web', 'attach', 'agent', 'session', 'run', 'mini'):
+            with self.subTest(name=name):
+                cli.request.reset_mock()
+                cli.orchestrator_kit.install.reset_mock()
+                command, _, _ = self.run_cli('opencode', '--', name)
+                self.assertEqual(command[-1], name)
+                if name in ('run', 'mini'):
+                    self.assertIn('--standalone', command)
+                else:
+                    self.assertNotIn('--standalone', command)
+                cli.request.assert_not_called()
+                cli.orchestrator_kit.install.assert_not_called()
+
+    def test_run_yolo_after_format_is_translated_with_warning(self):
+        command, _, warning = self.run_cli('opencode', 'run', '--format', 'json', '--yolo', 'hello')
+        self.assertIn('--standalone', command)
+        self.assertEqual(command, ['/bin/axurion-opencode', '--standalone', 'run', '--auto', '--format', 'json', 'hello'])
+        self.assertNotIn('--yolo', command)
+        self.assertIn('YOLO ativo', warning)
+
+    def test_run_mini_server_positions_and_option_values(self):
+        for name in ('run', 'mini'):
+            for args in ([name, '--server', 'http://localhost:4096'],
+                         [name, '--server=http://localhost:4096']):
+                with self.subTest(args=args):
+                    command, _, _ = self.run_cli('opencode', '--', *args)
+                    self.assertNotIn('--standalone', command)
+            command, _, warning = self.run_cli('opencode', '--', name, '--agent', '--server')
+            self.assertNotIn('--standalone', command)
+            self.assertIn('credencial', warning)
+        command, _, _ = self.run_cli('opencode', '--', 'run', '--format', 'json', '--', '--server')
+        self.assertIn('--standalone', command)
+
+    def test_global_yolo_before_passthrough_run_uses_run_flag(self):
+        command, _, warning = self.run_cli('--yolo', 'opencode', '--', 'run', '--format', 'json', 'hello')
+        self.assertEqual(command, ['/bin/axurion-opencode', '--standalone', 'run', '--auto', '--format', 'json', 'hello'])
+        self.assertIn('YOLO ativo', warning)
+
+    def test_run_yolo_does_not_duplicate_native_auto(self):
+        command, _, _ = self.run_cli('opencode', 'run', '--auto', '--yolo', 'hello')
+        self.assertEqual(command.count('--auto'), 1)
+
+    def test_run_separator_preserves_native_prompt(self):
+        command, _, warning = self.run_cli('opencode', 'run', '--format', 'json', '--', '--yolo')
+        self.assertEqual(command[-2:], ['--', '--yolo'])
+        self.assertNotIn('--auto', command)
+        self.assertNotIn('YOLO ativo', warning)
+
+    def test_run_unknown_arity_with_yolo_fails_before_launch(self):
+        cli.subprocess.call.reset_mock()
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            result = cli.main(['--home', str(self.home), 'opencode', 'run', '--unknown', '--yolo', 'hello'])
+        self.assertEqual(result, 1)
+        self.assertIn('--yolo', err.getvalue())
+        cli.subprocess.call.assert_not_called()
+
+    def test_mini_wrapper_yolo_fails_before_launch(self):
+        cli.subprocess.call.reset_mock()
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            result = cli.main(['--home', str(self.home), 'opencode', 'mini', '--yolo'])
+        self.assertEqual(result, 1)
+        self.assertIn('--yolo', err.getvalue())
+        cli.subprocess.call.assert_not_called()
+
+    def test_run_separator_after_missing_flag_value_preserves_native_prompt(self):
+        command, _, warning = self.run_cli('opencode', 'run', '--file', '--', '--yolo', 'hello')
+        self.assertNotIn('--auto', command)
+        self.assertEqual(command[-4:], ['--file', '--', '--yolo', 'hello'])
+        self.assertNotIn('YOLO ativo', warning)
+
+    def test_global_yolo_mini_after_separator_is_rejected(self):
+        cli.subprocess.call.reset_mock()
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            result = cli.main(['--home', str(self.home), '--yolo', 'opencode', '--', 'mini'])
+        self.assertEqual(result, 1)
+        self.assertIn('--yolo', err.getvalue())
+        cli.subprocess.call.assert_not_called()
+
+    def test_explicit_native_yolo_warns_but_values_and_separator_do_not(self):
+        command, _, warning = self.run_cli('opencode', '--', 'run', '--format', 'json', '--yolo', 'hello')
+        self.assertIn('--yolo', command)
+        self.assertIn('YOLO ativo', warning)
+        _, _, warning = self.run_cli('opencode', '--', 'run', '--file=--yolo', 'hello')
+        self.assertNotIn('YOLO ativo', warning)
+        _, _, warning = self.run_cli('opencode', '--', 'run', '--', '--yolo')
+        self.assertNotIn('YOLO ativo', warning)
+
+    def test_global_yolo_rejects_ambiguous_subcommand(self):
+        cli.subprocess.call.reset_mock()
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            result = cli.main(['--home', str(self.home), '--yolo', 'opencode', '--', '--unknown', 'run', 'hello'])
+        self.assertEqual(result, 1)
+        self.assertIn('--yolo', err.getvalue())
+        cli.subprocess.call.assert_not_called()
+
+    def test_unknown_option_value_named_run_is_ambiguous(self):
+        cli.subprocess.call.reset_mock()
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            result = cli.main(['--home', str(self.home), 'opencode', '--', '--unknown', 'run'])
+        self.assertEqual(result, 1)
+        cli.subprocess.call.assert_not_called()
+
+    def test_run_format_attached_value_is_not_yolo_flag(self):
+        command, _, warning = self.run_cli('opencode', 'run', '--format=--yolo', 'hello')
+        self.assertEqual(command[-3:], ['run', '--format=--yolo', 'hello'])
+        self.assertNotIn('--auto', command)
+        self.assertNotIn('YOLO ativo', warning)
+
+    def test_known_native_options_allow_orchestrator(self):
+        for native in (['--port', '4096'], ['--hostname=localhost'], ['--fork'], ['-m', 'axurion/model'], ['--title', 'test']):
+            with self.subTest(native=native):
+                cli.orchestrator_kit.install.reset_mock()
+                self.run_cli('opencode', '--', *native)
+                cli.orchestrator_kit.install.assert_called_once()
+
+    def test_server_after_passthrough_separator_is_positional(self):
+        command, _, _ = self.run_cli('opencode', '--', '--', '--server')
+        self.assertIn('--standalone', command)
+        self.assertEqual(command[-2:], ['--', '--server'])
+
+    def test_server_excludes_standalone_but_not_when_value(self):
+        for native in (['--server', 'http://localhost:4096'], ['--server=http://localhost:4096']):
+            with self.subTest(native=native):
+                command, _, _ = self.run_cli('opencode', '--', *native)
+                self.assertNotIn('--standalone', command)
+        command, _, _ = self.run_cli('opencode', '--', '--prompt=--server')
+        self.assertIn('--standalone', command)
+
+    def test_unknown_positional_and_options_skip_catalogue(self):
+        for native in (['unknown-command'], ['--unknown', str(self.home)], ['--', 'serve']):
+            with self.subTest(native=native):
+                cli.request.reset_mock()
+                cli.orchestrator_kit.install.reset_mock()
+                self.run_cli('opencode', '--', *native)
+                cli.request.assert_not_called()
                 cli.orchestrator_kit.install.assert_not_called()
 
     def test_unknown_option_skips_orchestrator_instead_of_guessing_directory(self):

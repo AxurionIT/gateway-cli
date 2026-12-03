@@ -8,6 +8,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+from urllib.parse import urlsplit
 
 API = 'https://api.github.com/repos/AxurionIT/gateway-cli/releases'
 INTERVAL = 86400
@@ -29,9 +30,17 @@ def read_state(home):
         return state if isinstance(state, dict) else {}
     except (OSError, ValueError): return {}
 
+class _HttpsRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if urlsplit(newurl).scheme.lower() != 'https':
+            raise ValueError('Redirecionamento da atualização deve usar HTTPS.')
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def fetch(url, limit=10_000_000):
+    if urlsplit(url).scheme.lower() != 'https': raise ValueError('URL da atualização deve usar HTTPS.')
     req = urllib.request.Request(url, headers={'User-Agent':'Axurion-Gateway-CLI', 'Accept':'application/vnd.github+json'})
-    with urllib.request.urlopen(req, timeout=5) as response:
+    with urllib.request.build_opener(_HttpsRedirect()).open(req, timeout=5) as response:
         data = response.read(limit+1)
     if len(data)>limit: raise ValueError('Resposta de atualização muito grande.')
     return data
@@ -45,7 +54,7 @@ def releases():
         if len(data)<100: break
     return result
 
-def select_release(items, selected_channel, tag=None):
+def select_release(items, selected_channel, tag=None, *, prerelease_only=False):
     candidates=[]
     if tag: version_key(tag)
     for release in items:
@@ -55,8 +64,9 @@ def select_release(items, selected_channel, tag=None):
         try: key=version_key(name)
         except ValueError: continue
         if tag and name != tag: continue
-        if not tag and selected_channel=='stable' and (release.get('prerelease') or channel(name)=='beta'): continue
-        if not tag and selected_channel=='beta' and not release.get('prerelease'): continue
+        if not tag and release.get('prerelease') is not (channel(name)=='beta'): continue
+        if not tag and selected_channel=='stable' and channel(name)=='beta': continue
+        if not tag and prerelease_only and channel(name)!='beta': continue
         candidates.append((key,release))
     if not candidates: raise ValueError('Nenhuma release correspondente encontrada.')
     return max(candidates,key=lambda x:x[0])[1]

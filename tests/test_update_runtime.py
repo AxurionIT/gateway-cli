@@ -81,6 +81,31 @@ class UpdateRuntimeTests(unittest.TestCase):
                     self.assertEqual(cli.main(['--home', str(home), 'install', '--offline']), 0)
                 self.assertIn('/installed/venv/python', launcher.read_text())
 
+    def test_locked_target_preserves_older_rollback_backup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            home = root / 'home'
+            home.mkdir()
+            target = home / 'gateway-cli.pyz'
+            backup = home / 'gateway-cli.pyz.bak'
+            current = archive('2.0.0')
+            previous = archive('1.0.0')
+            target.write_bytes(current)
+            backup.write_bytes(previous)
+            package = root / 'new.pyz'
+            package.write_bytes(archive('3.0.0'))
+            real_atomic = cli.atomic
+
+            def locked_target(path, data, *args, **kwargs):
+                if path == target.resolve():
+                    raise PermissionError('target locked')
+                return real_atomic(path, data, *args, **kwargs)
+
+            with patch.object(cli, 'launcher_bin', return_value=root / 'bin'), patch.object(cli, 'atomic', side_effect=locked_target):
+                self.assertEqual(cli.main(['--home', str(home), 'update', str(package)]), 1)
+            self.assertEqual(target.read_bytes(), current)
+            self.assertEqual(backup.read_bytes(), previous)
+
     def test_failure_does_not_destroy_rollback_backup(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

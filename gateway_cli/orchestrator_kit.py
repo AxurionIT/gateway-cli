@@ -9,6 +9,7 @@ import ctypes
 import errno
 import hashlib
 import os
+import platform
 import sys
 from pathlib import Path, PurePosixPath
 import re
@@ -101,6 +102,10 @@ def install(root: Path, artifact: Artifact | None = None) -> Path:
                 _extract(bundle, stage)
         except (zipfile.BadZipFile, NotImplementedError, RuntimeError, OSError) as exc:
             raise InstallError(f"Invalid artifact archive: {exc}") from exc
+        if not (stage / "plugin").is_dir():
+            raise InstallError("Artifact is missing the plugin directory")
+        if not (stage / "plugin" / "package.json").is_file():
+            raise InstallError("Artifact is missing plugin/package.json")
         cached = stage / ".orchestrator-kit.zip"
         if cached.exists() or cached.is_symlink():
             raise InstallError("Artifact uses reserved archive cache path")
@@ -170,10 +175,18 @@ def _publish(stage: Path, target: Path) -> None:
         rename = libc.renamex_np
         rename.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint]
         result = rename(os.fsencode(stage), os.fsencode(target), 0x00000004)  # RENAME_EXCL
-    elif sys.platform.startswith("linux") and hasattr(libc, "renameat2"):
-        rename = libc.renameat2
-        rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
-        result = rename(-100, os.fsencode(stage), -100, os.fsencode(target), 1)  # RENAME_NOREPLACE
+    elif sys.platform.startswith("linux"):
+        if hasattr(libc, "renameat2"):
+            rename = libc.renameat2
+            rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+            result = rename(-100, os.fsencode(stage), -100, os.fsencode(target), 1)  # RENAME_NOREPLACE
+        else:
+            # musl may not export renameat2; use the Linux syscall on supported ABIs.
+            number = {"x86_64": 316, "amd64": 316, "aarch64": 276, "arm64": 276}.get(platform.machine().lower())
+            if number is None or not hasattr(libc, "syscall"):
+                raise InstallError("Atomic no-replace installation is not supported on this platform")
+            result = libc.syscall(ctypes.c_long(number), ctypes.c_int(-100), ctypes.c_char_p(os.fsencode(stage)),
+                                  ctypes.c_int(-100), ctypes.c_char_p(os.fsencode(target)), ctypes.c_uint(1))
     else:
         raise InstallError("Atomic no-replace installation is not supported on this platform")
     if result:

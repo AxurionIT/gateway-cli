@@ -45,7 +45,7 @@ class DistributionTests(unittest.TestCase):
 
     def test_both_launch_paths_preserve_gateway_environment(self):
         config = {'base_url': 'https://example.com/v1', 'model': 'astra-coding', 'effort': 'high', 'storage': 'env', 'default_harness': 'opencode'}
-        with tempfile.TemporaryDirectory() as directory, patch.object(cli, 'config', return_value=config), patch.object(cli, 'get_key', return_value='test-key'), patch.object(cli.updater, 'background'), patch.object(cli.HARNESSES['opencode'], 'detect', return_value='/bin/axurion-opencode'), patch.object(cli.HARNESSES['opencode'], 'configured', return_value=True), patch.object(cli.subprocess, 'call', return_value=0) as call:
+        with tempfile.TemporaryDirectory() as directory, patch.object(cli, 'config', return_value=config), patch.object(cli, 'get_key', return_value='test-key'), patch.object(cli.updater, 'background'), patch.object(cli, 'request', return_value=({'data': [{'id': 'astra-coding'}]}, 0)), patch.object(cli, 'orchestrator_config'), patch.object(cli.HARNESSES['opencode'], 'detect', return_value='/bin/axurion-opencode'), patch.object(cli.HARNESSES['opencode'], 'configured', return_value=True), patch.object(cli.subprocess, 'call', return_value=0) as call:
             for args in ([], ['opencode']):
                 self.assertEqual(cli.main(['--home', directory, *args]), 0)
                 self.assertEqual(call.call_args.args[0][:2], ['/bin/axurion-opencode', '--standalone'])

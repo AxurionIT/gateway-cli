@@ -9,6 +9,66 @@ from .managed import digest, read_json, update_provider
 
 EFFORTS = ('low', 'medium', 'high', 'xhigh', 'max')
 
+OPENCODE_VALUES = {'--server', '--prompt', '--log-level', '--agent', '--session', '-s',
+                   '--port', '--hostname', '--title', '--model', '-m', '--effort'}
+OPENCODE_SWITCHES = {'--standalone', '--auto', '--print-logs', '--continue', '-c', '--yolo',
+                     '--dangerously-skip-permissions', '--fork', '--no-orchestrator', '--no-plugins'}
+OPENCODE_COMMANDS = {'run', 'mini', 'serve', 'models', 'stats', 'web', 'attach', 'agent', 'session',
+                     'upgrade', 'update', 'uninstall', 'acp', 'api', 'debug', 'auth', 'login', 'mcp',
+                     'plugin', 'service', 'reload', 'machine', 'pair'}
+OPENCODE_BOOLEANS = {'true', 'false', 'yes', 'no', 'on', 'off', '1', '0', 'y', 'n'}
+OPENCODE_FALSE = {'false', 'no', 'off', '0', 'n'}
+OPENCODE_RUN_VALUES = {'--format', '--file', '-f'}
+OPENCODE_RUN_SWITCHES = {'--worktree', '-w', '--archived', '--thinking'}
+OPENCODE_MINI_VALUES = {'--replay-limit'}
+OPENCODE_MINI_SWITCHES = {'--replay', '--no-replay', '--demo'}
+
+def opencode_tokens(arguments):
+    """Yield identifiable option and subcommand indices; stop at ambiguous arity."""
+    i = 0
+    command = None
+    while i < len(arguments):
+        arg = arguments[i]
+        if arg == '--':
+            yield i, '--'
+            break
+        option = arg.split('=', 1)[0]
+        values = OPENCODE_VALUES | (OPENCODE_RUN_VALUES if command == 'run' else OPENCODE_MINI_VALUES if command == 'mini' else {'--max-count', '-n', '--format', '--directory'} if command == 'session' else set())
+        switches = OPENCODE_SWITCHES | (OPENCODE_RUN_SWITCHES if command == 'run' else OPENCODE_MINI_SWITCHES if command == 'mini' else {'--sanitize'} if command == 'session' else set())
+        negative = option.startswith('--no-') and '--' + option[5:] in switches
+        if command == 'run' and arg == '-cf':
+            yield i, '-c'
+            yield i, '-f'
+            if i + 1 < len(arguments) and not arguments[i + 1].startswith('-'): i += 1
+        elif option in values:
+            yield i, option
+            if '=' not in arg and i + 1 < len(arguments) and not arguments[i + 1].startswith('-'): i += 1
+        elif option in switches or negative:
+            yield i, option
+            if option not in ('--worktree', '-w') and '=' not in arg and i + 1 < len(arguments) and arguments[i + 1] in OPENCODE_BOOLEANS: i += 1
+        elif arg.startswith('-'):
+            yield i, None
+            break
+        elif command is None and arg in OPENCODE_COMMANDS:
+            command = arg
+            yield i, command
+            if command not in ('run', 'mini'): break
+        i += 1
+
+def opencode_options(arguments):
+    return (option for _, option in opencode_tokens(arguments))
+
+
+def opencode_boolean(arguments, index):
+    arg = arguments[index]
+    if arg.startswith('--no-'): return False
+    if '=' in arg: value = arg.split('=', 1)[1]
+    elif index + 1 < len(arguments) and arguments[index + 1] in OPENCODE_BOOLEANS: value = arguments[index + 1]
+    else: return True
+    if value in OPENCODE_FALSE: return False
+    if value in OPENCODE_BOOLEANS: return True
+    return None
+
 class Adapter(Harness):
     def state(self, home): return home / 'harnesses' / (self.name + '.json')
     def configured(self, home):
@@ -25,7 +85,7 @@ class Adapter(Harness):
 class OpenCode(Adapter):
     def detect(self): return shutil.which("axurion-opencode")
     def path(self):
-        base = Path(os.environ.get('XDG_CONFIG_HOME', Path.home()/'.config'))/'opencode'
+        base = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home()/'.config')/'opencode'
         json_path, jsonc_path = base/'opencode.json', base/'opencode.jsonc'
         if json_path.exists() and jsonc_path.exists():
             # OpenCode merges JSON first and JSONC second. Do not shadow an
@@ -45,13 +105,13 @@ class OpenCode(Adapter):
         update_provider(self.path(), self.state(home), 'providers', provider, atomic)
     def uninstall(self, home, atomic): update_provider(self.path(), self.state(home), 'providers', None, atomic, True)
     def command(self, exe, model, effort, extra):
-        return [exe, '--standalone', *extra]
+        return [exe, *extra]
 
 class Codex(Adapter):
     pass
 
 class Pi(Adapter):
-    def path(self): return Path(os.environ.get('PI_CODING_AGENT_DIR', Path.home()/'.pi'/'agent'))/'models.json'
+    def path(self): return Path(os.environ.get('PI_CODING_AGENT_DIR') or Path.home()/'.pi'/'agent')/'models.json'
     def sync(self, home, config, models, atomic):
         if not models: raise ValueError('Catálogo vazio; configuração não alterada.')
         eligible = []

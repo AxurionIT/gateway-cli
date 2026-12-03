@@ -103,7 +103,7 @@ class ResumeTests(unittest.TestCase):
                     self.assertEqual(env.get('OPENCODE_CONFIG_CONTENT'), os.environ.get('OPENCODE_CONFIG_CONTENT'))
 
     def test_native_values_and_prompts_are_not_resume_flags(self):
-        cases = [('codex', ['--cd', 'resume']), ('opencode', ['--prompt', '--continue']),
+        cases = [('codex', ['--cd', 'resume']), ('opencode', ['--prompt=--continue']),
                  ('pi', ['--system-prompt', '--resume']), ('claude', ['--system-prompt', '--resume']),
                  ('claude', ['--session-id', 'abc']), ('pi', ['--session-id', 'abc']),
                  ('opencode', ['--', '--continue'])]
@@ -126,6 +126,34 @@ class ResumeTests(unittest.TestCase):
         cli.subprocess.call.assert_not_called()
         self.assertEqual(self.run_cli('opencode', '--effort', 'low', '--', '--session', 'abc'), 1)
         cli.subprocess.call.assert_not_called()
+
+    def test_default_resume_accepts_yolo(self):
+        self.assertEqual(self.run_cli('continue', '--yolo'), 0)
+        self.assertIn('--auto', cli.subprocess.call.call_args.args[0])
+        self.assertEqual(self.run_cli('resume', 'abc', '--yolo'), 0)
+        self.assertIn('--auto', cli.subprocess.call.call_args.args[0])
+
+    def test_native_yolo_resume_and_prompt_value(self):
+        self.assertTrue(cli.native_resume('opencode', ['--yolo', '--continue']))
+        self.assertEqual(self.run_cli('opencode', '--', '--yolo', '--continue'), 0)
+        env = cli.subprocess.call.call_args.kwargs['env']
+        self.assertEqual(env.get('OPENCODE_CONFIG_CONTENT'), os.environ.get('OPENCODE_CONFIG_CONTENT'))
+        self.assertEqual(self.run_cli('opencode', 'continue', '--prompt=--yolo'), 0)
+        self.assertEqual(cli.subprocess.call.call_args.args[0][-1:], ['--prompt=--yolo'])
+        self.assertNotIn('--auto', cli.subprocess.call.call_args.args[0])
+
+    def test_unknown_option_value_is_not_removed_as_wrapper_flag(self):
+        self.assertEqual(self.run_cli('opencode', 'continue', '--unknown', '--yolo'), 0)
+        command = cli.subprocess.call.call_args.args[0]
+        self.assertEqual(command[-2:], ['--unknown', '--yolo'])
+        self.assertNotIn('--auto', command)
+
+    def test_resume_rejects_native_model_and_effort_overrides(self):
+        for extra in (['--model', 'other'], ['--model=other'], ['-m', 'other'], ['--effort', 'low']):
+            with self.subTest(extra=extra):
+                cli.subprocess.call.reset_mock()
+                self.assertEqual(self.run_cli('opencode', 'continue', *extra), 1)
+                cli.subprocess.call.assert_not_called()
 
     def test_implicit_default_is_opencode(self):
         self.assertEqual(self.run_cli('continue'), 0)
