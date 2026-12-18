@@ -4,7 +4,7 @@ A cross-platform client for the Axurion AI Gateway, built around CLIProxyAPI and
 
 ## Quick installation (v1.2.0-beta.14)
 
-Install the Gateway CLI and Axurion OpenCode together. Choose your terminal and run **one command**; then follow the setup prompts.
+Install the Gateway CLI and Axurion OpenCode together. Paste the full block for your terminal and follow the setup prompts.
 
 ### macOS / Linux
 
@@ -15,10 +15,14 @@ curl -fsSL --proto '=https' --proto-redir '=https' https://github.com/AxurionIT/
 ### Windows · PowerShell
 
 ```powershell
-$installer = Join-Path $env:TEMP 'axurion-install.ps1'; Invoke-WebRequest -Uri 'https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.14/install.ps1' -OutFile $installer -ErrorAction Stop; & $installer
+$installer = Join-Path $env:TEMP 'axurion-install.ps1'
+Invoke-WebRequest -Uri 'https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.14/install.ps1' -OutFile $installer -ErrorAction Stop
+& $installer
+$bin = Join-Path $env:LOCALAPPDATA 'Axurion\bin'
+if (($env:Path -split ';') -notcontains $bin) { $env:Path += ";$bin" }
 ```
 
-After installation, open a **new terminal** and run `axurion`. When prompted, enter your Gateway URL and API key. To check the selected executable, run `axurion doctor opencode`.
+Run `axurion` in the same PowerShell session or in a new terminal on macOS/Linux. If you already installed on Windows and PowerShell cannot find `axurion`, run just the last two lines above. When prompted, enter your Gateway URL and API key. To check the selected executable, run `axurion doctor opencode`.
 
 Python 3.11+ is required. On Windows, if it is missing, the installer offers to install Python 3.13 using `winget` with your confirmation. On macOS/Linux, install Python 3.11+ first if needed.
 
