@@ -1,39 +1,32 @@
-# Axurion Gateway CLI · v1.2.0-beta.5
+# Axurion Gateway CLI
 
 A cross-platform client for the Axurion AI Gateway, built around CLIProxyAPI and virtual models such as `astra-coding`. It does not host models, modify the gateway, or include credentials. The server remains responsible for quota-aware routing, fallbacks, and session affinity.
 
-## Quick installation
+## Quick installation (v1.2.0-beta.14)
 
-Requires Python 3.11+ and OpenCode v2 for the default experience. Codex CLI 0.134.0+ is optional. Install only on authorized machines and networks.
+Install the Gateway CLI and Axurion OpenCode together. Choose your terminal and run **one command**; then follow the setup prompts.
 
-### Install via GitHub Releases (v1.2.0-beta.5)
-
-Install this experimental beta from its versioned release after publication. Do not run a script you have not reviewed or whose source you do not trust. The bootstrap downloads the `.pyz` and SHA-256 checksum from the same versioned release, verifies integrity, and only then installs it. The checksum is not an independent digital signature.
-
-**macOS / Linux (quick command):**
+### macOS / Linux
 
 ```sh
-curl -fsSL --proto '=https' --proto-redir '=https' https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.5/install.sh | bash
+curl -fsSL --proto '=https' --proto-redir '=https' https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.14/install.sh | bash
 ```
 
-Alternative for reviewing before execution:
-
-```sh
-curl -fsSL --proto '=https' --proto-redir '=https' https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.5/install.sh -o install.sh
-# Review the file before running it.
-bash install.sh
-```
-
-**Windows (PowerShell):**
+### Windows · PowerShell
 
 ```powershell
-$installer = Join-Path $env:TEMP 'axurion-install.ps1'
-Invoke-WebRequest -Uri 'https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.5/install.ps1' -OutFile $installer
-# Review the file before running it.
-& $installer
+$installer = Join-Path $env:TEMP 'axurion-install.ps1'; Invoke-WebRequest -Uri 'https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.14/install.ps1' -OutFile $installer -ErrorAction Stop; & $installer
 ```
 
-Respect the PowerShell execution policy. If necessary, use the `.pyz` package directly after verifying its SHA-256 checksum; do not change managed security policies. Python 3.11+ is still required on all platforms: the `.pyz` is portable, not a self-contained native binary.
+After installation, open a **new terminal** and run `axurion`. When prompted, enter your Gateway URL and API key. To check the selected executable, run `axurion doctor opencode`.
+
+Python 3.11+ is required. On Windows, if it is missing, the installer offers to install Python 3.13 using `winget` with your confirmation. On macOS/Linux, install Python 3.11+ first if needed.
+
+The installers configure PATH and verify downloaded packages against release SHA-256 checksums. Review scripts before running them. See the [release README](https://github.com/AxurionIT/gateway-cli/blob/v1.2.0-beta.14/README.md) for offline installation and troubleshooting.
+
+## Installing from this checkout (v1.2.0-beta.5)
+
+The local scripts and instructions below apply to this older source version. It requires Python 3.11+ and OpenCode v2 for the default experience. Codex CLI 0.134.0+ is optional.
 
 Use `bash install.sh --no-setup` or `./install.ps1 -NoSetup` to install or update only, without prompting for a key or modifying the profile. `--offline` / `-Offline` avoids installing keyring from PyPI, but the bootstrap still downloads the package if it is not available locally. For a network-free installation, use the complete ZIP and offline mode. The installer does not modify PATH automatically; see the instructions below.
 
