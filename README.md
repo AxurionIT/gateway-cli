@@ -1,18 +1,16 @@
 # Axurion Gateway CLI
 
-Digite **`axurion`** na pasta do seu projeto para abrir o [OpenCode oficial](https://opencode.ai/) com o provedor Axurion selecionado. Seus outros provedores e assinaturas continuam disponíveis.
+Run **`axurion`** in your project directory to open [OpenCode](https://opencode.ai/) with Axurion as the default provider. Your other providers and subscriptions stay available.
 
-O instalador aproveita o OpenCode que você já tem. Se não encontrar o programa, oferece instalar a versão oficial. **Você não precisa instalar Python, Node.js ou WSL.**
+The installer uses your existing OpenCode installation. If it can't find OpenCode, it offers to install the official version. **You don't need to install Python, Node.js, or WSL.**
 
-## Instalação rápida
+## Quick install
 
-Tenha em mãos a URL do gateway e a chave de API. Copie o bloco do seu sistema para um terminal interativo.
-
-> Os downloads abaixo dependem da publicação da **v1.3.0-beta.1** em [GitHub Releases](https://github.com/AxurionIT/gateway-cli/releases). Se essa versão ainda não aparecer, use o [pacote local](#instalação-local). A beta.14 usa o instalador antigo.
+Have your gateway URL and API key ready. Paste the block for your operating system into an interactive terminal. Both installers download [v1.3.0-beta.1](https://github.com/AxurionIT/gateway-cli/releases/tag/v1.3.0-beta.1). If you already have a complete ZIP package, follow the [local installation instructions](#local-installation).
 
 ### Windows x64 · PowerShell
 
-Abra o PowerShell e cole o bloco inteiro. Ele baixa o [install.ps1](install.ps1) em uma pasta temporária e o executa.
+Open PowerShell and paste the entire block to download [install.ps1](install.ps1) to a temporary directory and run it.
 
 ```powershell
 $script = Join-Path $env:TEMP "axurion-$([guid]::NewGuid()).ps1"
@@ -20,98 +18,116 @@ Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/AxurionIT/gateway-cl
 & $script
 ```
 
-Quando terminar, execute `axurion` no mesmo PowerShell.
+After setup, run `axurion` in the same PowerShell window.
 
-### Linux e macOS · Terminal
+### Linux and macOS · Terminal
 
-O [install.sh](install.sh) detecta o sistema e o processador. Ele atende Linux com glibc em x64 e ARM64 e macOS em Intel e Apple Silicon. O comando usa `curl` e Bash.
+The [install.sh](install.sh) script detects your operating system and CPU architecture. It supports Linux with glibc on x64 and ARM64, and macOS on Intel and Apple Silicon. You'll need `curl` and Bash.
 
 ```bash
 curl -fsSL --proto '=https' --proto-redir '=https' https://github.com/AxurionIT/gateway-cli/releases/download/v1.3.0-beta.1/install.sh | bash
 ```
 
-Abra um novo terminal e execute `axurion`. Para começar na janela atual, use `~/.local/bin/axurion`.
+After setup, open a new terminal and run `axurion`. To start in the current terminal, run `~/.local/bin/axurion`.
 
-## Primeira configuração
+## First-time setup
 
-1. **Base URL** — pressione Enter para usar `https://ai.axurion.com.br/v1` ou informe a URL do seu gateway compatível com OpenAI, incluindo `/v1`.
-2. **OpenCode** — se aparecer a pergunta de instalação, pressione Enter para aceitar. Se preferir instalar depois, execute `axurion install opencode` quando quiser concluir a integração.
-3. **API Key** — cole a chave e pressione Enter. Os caracteres ficam ocultos.
-4. **Slim (opcional)** — no OpenCode 2.4.3 ou mais recente, responda `s` para instalar o plugin e ativar o preset global Axurion. Pressione Enter para manter sua configuração atual.
+The installer prompts you in Portuguese. Press Enter to accept the default shown in brackets.
 
-A CLI consulta `/models` sem enviar um prompt. Se a chave tiver acesso a `astra-coding`, esse será o modelo inicial em uma instalação nova. Se houver apenas outro modelo, a CLI usa esse modelo. Se houver vários e o padrão estiver indisponível, você escolhe um da lista.
+1. **Base URL** — Press Enter to use `https://ai.axurion.com.br/v1` or enter the URL of your OpenAI-compatible gateway, including `/v1`.
+2. **OpenCode** — If prompted, press Enter to install OpenCode. If you skip this step, run `axurion install opencode` later to finish setup.
+3. **API key** — Paste your key and press Enter. The terminal hides your input.
+4. **Slim (optional)** — On OpenCode 2.4.3 or later, enter `y` or `s` to install the plugin and activate the global Axurion preset. Press Enter to keep your current configuration.
 
-Para começar, execute este comando na pasta do projeto.
+The CLI queries `/models` without sending a prompt. On a fresh install, it selects `astra-coding` if your key has access to it. Otherwise, it selects the only available model or asks you to choose from the list if there are several.
+
+To start a session, run this command in your project directory.
 
 ```sh
 axurion
 ```
 
-O comando abre o `opencode` normal com o modelo Axurion selecionado para a nova sessão. Para trocar de modelo dentro do OpenCode, use `/models`. Se você já tinha escolhido outro cliente como padrão, execute `axurion default opencode` uma vez.
+This launches the standard `opencode` command with your selected Axurion model. Use `/models` inside OpenCode to switch models. If you previously set a different default client, run `axurion default opencode` once to switch back.
 
-## Agentes do OpenCode com Slim
+## OpenCode agents with Slim
 
-O [oh-my-opencode-slim](https://github.com/alvinunreal/oh-my-opencode-slim) permite distribuir tarefas entre agentes. Para habilitar depois da instalação, execute `axurion slim`. A CLI usa o instalador de plugins do próprio OpenCode. Se o Slim já estiver registrado, a CLI aproveita a instalação existente.
+[oh-my-opencode-slim](https://github.com/alvinunreal/oh-my-opencode-slim) lets you delegate tasks to specialized agents. To enable it after setup, run `axurion slim`. The CLI uses OpenCode's built-in plugin installer and reuses Slim if it's already installed.
 
-O comando **ativa o preset global `axurion`** e preserva os outros presets. Isso também afeta as sessões abertas diretamente com `opencode`. Ao criar o preset, a CLI usa os modelos abaixo. Se algum estiver fora do catálogo da sua chave, o agente correspondente recebe o modelo padrão da CLI.
+> [!NOTE]
+> This command **activates the global `axurion` preset** for all OpenCode sessions, including those you start directly with `opencode`. It preserves your other presets.
 
-| Opção | Modelo inicial | Função |
+A new preset uses the models below. If your API key doesn't have access to a listed model, the CLI assigns its default model to that agent.
+
+| Option | Default model | Role |
 | --- | --- | --- |
-| `--orchestrator` | `astra-coding` | Planeja, delega e confere os resultados |
-| `--fixer` | `axurion-coding` | Implementa as alterações delegadas |
-| `--oracle` | `astra-coding` | Analisa arquitetura e problemas complexos |
-| `--explorer` | `astra-flash` | Pesquisa o código e a documentação |
-| `--designer` | `astra-coding` | Trabalha na interface e na experiência de uso |
+| `--orchestrator` | `astra-coding` | Plans tasks, delegates work, and reviews results |
+| `--fixer` | `axurion-coding` | Implements delegated changes |
+| `--oracle` | `astra-coding` | Reviews architecture and investigates complex problems |
+| `--explorer` | `astra-flash` | Searches the codebase and documentation |
+| `--designer` | `astra-coding` | Designs user interfaces and interactions |
 
-Para aplicar a mesma distribuição a um preset já existente, confira os IDs com `axurion models` e execute o comando abaixo.
+To apply these assignments to an existing preset, check the model IDs with `axurion models`, then run the following command.
 
 ```sh
 axurion slim --orchestrator astra-coding --fixer axurion-coding --oracle astra-coding --explorer astra-flash --designer astra-coding
 ```
 
-Você pode mudar uma função por vez. As demais mantêm seus modelos. A CLI valida os IDs no catálogo local do OpenCode, que você atualiza com `axurion sync opencode`. Use `/reload` e abra uma nova sessão. Uma sessão anterior pode manter o modelo escolhido nela. Para conferir se o plugin carregou, use `/plugins`.
+You can also pass a single option to change one agent's model. The other agents keep their current models. The CLI validates model IDs against OpenCode's local catalog. Run `axurion sync opencode` to refresh it.
 
-Para usar o **Gemini Helium High como executor principal** e manter o Fixer com `axurion-coding` como alternativa, veja [ativar o Antigravity via ACP](docs/helium.md). Essa opção exige uma conta do Antigravity e o comando `agy`.
+In OpenCode, run `/reload` and start a new session. Existing sessions may retain their previous model. Use `/plugins` to check that Slim loaded.
 
-## Comandos úteis
+To delegate implementation work to **Gemini Helium High** first and keep the Fixer on `axurion-coding` as a fallback, follow the [Antigravity setup guide for ACP](docs/helium.md) (in Portuguese). You'll need an Antigravity account and the `agy` command.
 
-| O que você quer fazer | Comando |
+## Common commands
+
+| Task | Command |
 | --- | --- |
-| Retomar a última sessão | `axurion continue` |
-| Listar os modelos disponíveis para a chave | `axurion models` |
-| Mudar o modelo das próximas sessões | `axurion model ID_DO_MODELO` |
-| Consultar a conexão e a autenticação | `axurion status` |
-| Ver qual OpenCode foi encontrado | `axurion doctor opencode` |
-| Trocar a URL ou refazer a configuração | `axurion setup` |
-| Trocar apenas a chave salva | `axurion login` |
-| Atualizar os modelos no OpenCode | `axurion sync opencode` |
-| Verificar se existe atualização da CLI | `axurion update --check` |
-| Atualizar a CLI | `axurion update` |
-| Ver todos os comandos | `axurion --help` |
+| Resume the last session | `axurion continue` |
+| List models available to your API key | `axurion models` |
+| Set the model for future sessions | `axurion model MODEL_ID` |
+| Check connectivity and authentication | `axurion status` |
+| Check which OpenCode installation the CLI found | `axurion doctor opencode` |
+| Change the gateway URL or repeat setup | `axurion setup` |
+| Replace the saved API key | `axurion login` |
+| Refresh the model list in OpenCode | `axurion sync opencode` |
+| Check for CLI updates | `axurion update --check` |
+| Update the CLI | `axurion update` |
+| List all commands | `axurion --help` |
 
-Para testar uma resposta real, execute `axurion test` e confirme o envio. **Esse teste consome cota.** Os comandos `status` e `models` consultam apenas o catálogo.
+To test a live response, run `axurion test` and confirm the request. **This uses your quota.** The `status` and `models` commands only query the model catalog.
 
-## Se algo der errado
+## Troubleshooting
 
-**O terminal não reconhece `axurion`.** Abra um novo terminal. Se o problema continuar, teste o caminho completo no PowerShell com `& "$env:LOCALAPPDATA\Axurion\bin\axurion.cmd" --version` ou no Linux e macOS com `~/.local/bin/axurion --version`. Se funcionar, adicione a pasta do executável ao `PATH` do usuário.
+### The terminal can't find `axurion`
 
-**O catálogo está vazio ou o gateway retorna 403.** Confira a URL e as permissões de modelos e rotas da chave. Se a configuração inicial foi interrompida, repita `axurion setup`. Se a chave já estiver configurada, execute `axurion sync opencode` após corrigir as permissões.
+Open a new terminal. If the problem persists, try the full path for your system.
 
-**O OpenCode mudou de versão ou o provedor sumiu.** Execute `axurion sync opencode`. A CLI detecta o formato do OpenCode v1 ou v2 e preserva os outros provedores e os comentários do arquivo JSONC. Se a entrada `axurion` foi editada manualmente, revise o conflito antes de sincronizar.
+- **Windows PowerShell** — `& "$env:LOCALAPPDATA\Axurion\bin\axurion.cmd" --version`
+- **Linux and macOS** — `~/.local/bin/axurion --version`
 
-## Chave e configurações
+If that works, add the directory containing the launcher to your user `PATH`.
 
-A CLI usa o cofre do sistema quando disponível. Sem um cofre compatível, avisa antes de solicitar a chave e usa um **arquivo local sem criptografia**. Para fornecer a chave pelo ambiente, use `axurion setup --storage env`. A variável `AXURION_API_KEY` tem prioridade sobre a chave salva.
+### The model catalog is empty or the gateway returns HTTP 403
 
-Ao iniciar pelo comando `axurion`, a CLI fornece a chave ao processo do OpenCode. O arquivo de configuração do provedor contém apenas uma referência à variável. Se abrir `opencode` diretamente, forneça `AXURION_API_KEY` no ambiente para usar o provedor Axurion.
+Check the gateway URL and your API key's permissions for models and routes. If setup stopped early, run `axurion setup` again. If you already saved your key, run `axurion sync opencode` after fixing the permissions.
 
-- `axurion logout` apaga a chave armazenada localmente. A chave continua válida no gateway.
-- `axurion uninstall opencode` remove a integração gerenciada e mantém o OpenCode instalado.
-- Para outros clientes, consulte o [guia de integrações](docs/multi-harness.md).
+### OpenCode changed versions or the Axurion provider disappeared
 
-## Instalação local
+Run `axurion sync opencode`. The CLI detects the OpenCode v1 or v2 configuration format and preserves other providers and JSONC comments. If you edited the `axurion` entry manually, review any conflicts before syncing.
 
-Se recebeu um ZIP completo, extraia o conteúdo e abra o terminal na pasta que contém o script e a subpasta `dist`. A pasta `dist` precisa conter `gateway-cli.pyz`, o executável do seu sistema e os dois arquivos `.sha256`.
+## API keys and configuration
+
+The CLI stores your API key in the system credential store when available. If it can't find a compatible store, it warns you before prompting for your key and saves it in an **unencrypted local file**. To supply the key through the environment, run `axurion setup --storage env`. The `AXURION_API_KEY` environment variable takes precedence over the saved key.
+
+When you run `axurion`, the CLI passes the key to the OpenCode process. The provider configuration stores only a reference to the environment variable. If you launch `opencode` directly, set `AXURION_API_KEY` in your environment to use the Axurion provider.
+
+- `axurion logout` deletes the locally stored key. The key remains valid on the gateway.
+- `axurion uninstall opencode` removes the managed integration and leaves OpenCode installed.
+- For other clients, see the [integration guide](docs/multi-harness.md).
+
+## Local installation
+
+If you received a complete ZIP package, extract it and open a terminal in the directory containing the installer and the `dist` subdirectory. Check that `dist` contains `gateway-cli.pyz`, the runtime executable for your platform, and both `.sha256` files.
 
 **Windows PowerShell**
 
@@ -119,18 +135,18 @@ Se recebeu um ZIP completo, extraia o conteúdo e abra o terminal na pasta que c
 .\install.ps1
 ```
 
-**Linux e macOS**
+**Linux and macOS**
 
 ```bash
 bash ./install.sh
 ```
 
-Para instalar apenas a CLI sem acessar a rede, use `.\install.ps1 -Offline -NoSetup` no Windows ou `bash ./install.sh --offline --no-setup` no Linux e macOS. Quando tiver conexão, execute `axurion setup`.
+To install just the CLI offline, run `.\install.ps1 -Offline -NoSetup` on Windows or `bash ./install.sh --offline --no-setup` on Linux and macOS. Run `axurion setup` once you're online.
 
 <details>
-<summary>Desenvolvimento e testes</summary>
+<summary>Development and testing</summary>
 
-O ZIP de código-fonte do GitHub não inclui os executáveis. Para gerar o pacote local no sistema de destino, use Python 3.13 em um ambiente virtual e execute os comandos abaixo na raiz do repositório.
+GitHub's source ZIP doesn't include the runtime executables. To build a local package on the target system, activate a Python 3.13 virtual environment and run these commands from the repository root.
 
 ```sh
 python -m pip install pyinstaller==6.22.3 keyring==25.7.0
@@ -138,6 +154,6 @@ python scripts/build_runtime.py
 python -m unittest discover -s tests -v
 ```
 
-O build grava os arquivos em `dist/`. Depois, siga as instruções de instalação local.
+The build writes the files to `dist/`. Follow the [local installation instructions](#local-installation) to install the package.
 
 </details>
