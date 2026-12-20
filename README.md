@@ -1,188 +1,143 @@
 # Axurion Gateway CLI
 
-A cross-platform client for the Axurion AI Gateway, built around CLIProxyAPI and virtual models such as `astra-coding`. It does not host models, modify the gateway, or include credentials. The server remains responsible for quota-aware routing, fallbacks, and session affinity.
+Digite **`axurion`** na pasta do seu projeto para abrir o [OpenCode oficial](https://opencode.ai/) com o provedor Axurion selecionado. Seus outros provedores e assinaturas continuam disponíveis.
 
-## Quick installation (v1.2.0-beta.14)
+O instalador aproveita o OpenCode que você já tem. Se não encontrar o programa, oferece instalar a versão oficial. **Você não precisa instalar Python, Node.js ou WSL.**
 
-Install the Gateway CLI and Axurion OpenCode together. Paste the full block for your terminal and follow the setup prompts.
+## Instalação rápida
 
-### macOS / Linux
+Tenha em mãos a URL do gateway e a chave de API. Copie o bloco do seu sistema para um terminal interativo.
 
-```sh
-curl -fsSL --proto '=https' --proto-redir '=https' https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.14/install.sh | bash
-```
+> Os downloads abaixo dependem da publicação da **v1.3.0-beta.1** em [GitHub Releases](https://github.com/AxurionIT/gateway-cli/releases). Se essa versão ainda não aparecer, use o [pacote local](#instalação-local). A beta.14 usa o instalador antigo.
 
-### Windows · PowerShell
+### Windows x64 · PowerShell
+
+Abra o PowerShell e cole o bloco inteiro. Ele baixa o [install.ps1](install.ps1) em uma pasta temporária e o executa.
 
 ```powershell
-$installer = Join-Path $env:TEMP 'axurion-install.ps1'
-Invoke-WebRequest -Uri 'https://github.com/AxurionIT/gateway-cli/releases/download/v1.2.0-beta.14/install.ps1' -OutFile $installer -ErrorAction Stop
-& $installer
-$bin = Join-Path $env:LOCALAPPDATA 'Axurion\bin'
-if (($env:Path -split ';') -notcontains $bin) { $env:Path += ";$bin" }
+$script = Join-Path $env:TEMP "axurion-$([guid]::NewGuid()).ps1"
+Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/AxurionIT/gateway-cli/releases/download/v1.3.0-beta.1/install.ps1' -OutFile $script -ErrorAction Stop
+& $script
 ```
 
-Run `axurion` in the same PowerShell session or in a new terminal on macOS/Linux. If you already installed on Windows and PowerShell cannot find `axurion`, run just the last two lines above. When prompted, enter your Gateway URL and API key. To check the selected executable, run `axurion doctor opencode`.
+Quando terminar, execute `axurion` no mesmo PowerShell.
 
-Python 3.11+ is required. On Windows, if it is missing, the installer offers to install Python 3.13 using `winget` with your confirmation. On macOS/Linux, install Python 3.11+ first if needed.
+### Linux e macOS · Terminal
 
-The installers configure PATH and verify downloaded packages against release SHA-256 checksums. Review scripts before running them. See the [release README](https://github.com/AxurionIT/gateway-cli/blob/v1.2.0-beta.14/README.md) for offline installation and troubleshooting.
+O [install.sh](install.sh) detecta o sistema e o processador. Ele atende Linux com glibc em x64 e ARM64 e macOS em Intel e Apple Silicon. O comando usa `curl` e Bash.
 
-## Installing from this checkout (v1.2.0-beta.5)
+```bash
+curl -fsSL --proto '=https' --proto-redir '=https' https://github.com/AxurionIT/gateway-cli/releases/download/v1.3.0-beta.1/install.sh | bash
+```
 
-The local scripts and instructions below apply to this older source version. It requires Python 3.11+ and OpenCode v2 for the default experience. Codex CLI 0.134.0+ is optional.
+Abra um novo terminal e execute `axurion`. Para começar na janela atual, use `~/.local/bin/axurion`.
 
-Use `bash install.sh --no-setup` or `./install.ps1 -NoSetup` to install or update only, without prompting for a key or modifying the profile. `--offline` / `-Offline` avoids installing keyring from PyPI, but the bootstrap still downloads the package if it is not available locally. For a network-free installation, use the complete ZIP and offline mode. The installer does not modify PATH automatically; see the instructions below.
+## Primeira configuração
 
-### Publishing a release
+1. **Base URL** — pressione Enter para usar `https://ai.axurion.com.br/v1` ou informe a URL do seu gateway compatível com OpenAI, incluindo `/v1`.
+2. **OpenCode** — se aparecer a pergunta de instalação, pressione Enter para aceitar. Se preferir instalar depois, execute `axurion install opencode` quando quiser concluir a integração.
+3. **API Key** — cole a chave e pressione Enter. Os caracteres ficam ocultos.
+4. **Slim (opcional)** — no OpenCode 2.4.3 ou mais recente, responda `s` para instalar o plugin e ativar o preset global Axurion. Pressione Enter para manter sua configuração atual.
 
-The release workflow tests on Linux, macOS, and Windows before publishing the tagged build and its SHA-256 checksum. Beta versions are marked as prereleases and must be installed using their versioned URLs, not `releases/latest`.
+A CLI consulta `/models` sem enviar um prompt. Se a chave tiver acesso a `astra-coding`, esse será o modelo inicial em uma instalação nova. Se houver apenas outro modelo, a CLI usa esse modelo. Se houver vários e o padrão estiver indisponível, você escolhe um da lista.
 
-### macOS and Linux
-
-Extract the ZIP, open a terminal in the `gateway-cli` folder, and run:
+Para começar, execute este comando na pasta do projeto.
 
 ```sh
-bash install.sh
+axurion
 ```
 
-The installer creates its own virtual environment, attempts to install `keyring` from PyPI to use the system vault, and then prompts for the Base URL and API Key. It does not use sudo. If necessary, add `~/.local/bin` to your shell's PATH:
+O comando abre o `opencode` normal com o modelo Axurion selecionado para a nova sessão. Para trocar de modelo dentro do OpenCode, use `/models`. Se você já tinha escolhido outro cliente como padrão, execute `axurion default opencode` uma vez.
+
+## Agentes do OpenCode com Slim
+
+O [oh-my-opencode-slim](https://github.com/alvinunreal/oh-my-opencode-slim) permite distribuir tarefas entre agentes. Para habilitar depois da instalação, execute `axurion slim`. A CLI usa o instalador de plugins do próprio OpenCode. Se o Slim já estiver registrado, a CLI aproveita a instalação existente.
+
+O comando **ativa o preset global `axurion`** e preserva os outros presets. Isso também afeta as sessões abertas diretamente com `opencode`. Ao criar o preset, a CLI usa os modelos abaixo. Se algum estiver fora do catálogo da sua chave, o agente correspondente recebe o modelo padrão da CLI.
+
+| Opção | Modelo inicial | Função |
+| --- | --- | --- |
+| `--orchestrator` | `astra-coding` | Planeja, delega e confere os resultados |
+| `--fixer` | `axurion-coding` | Implementa as alterações delegadas |
+| `--oracle` | `astra-coding` | Analisa arquitetura e problemas complexos |
+| `--explorer` | `astra-flash` | Pesquisa o código e a documentação |
+| `--designer` | `astra-coding` | Trabalha na interface e na experiência de uso |
+
+Para aplicar a mesma distribuição a um preset já existente, confira os IDs com `axurion models` e execute o comando abaixo.
 
 ```sh
-export PATH="$HOME/.local/bin:$PATH"
+axurion slim --orchestrator astra-coding --fixer axurion-coding --oracle astra-coding --explorer astra-flash --designer astra-coding
 ```
 
-To make this persistent, add that line to `~/.zshrc` (zsh) or your shell's configuration file. Alternatively, run `~/.local/bin/axurion` directly.
+Você pode mudar uma função por vez. As demais mantêm seus modelos. A CLI valida os IDs no catálogo local do OpenCode, que você atualiza com `axurion sync opencode`. Use `/reload` e abra uma nova sessão. Uma sessão anterior pode manter o modelo escolhido nela. Para conferir se o plugin carregou, use `/plugins`.
 
-### Windows
+Para usar o **Gemini Helium High como executor principal** e manter o Fixer com `axurion-coding` como alternativa, veja [ativar o Antigravity via ACP](docs/helium.md). Essa opção exige uma conta do Antigravity e o comando `agy`.
 
-Open PowerShell in the extracted folder:
+## Comandos úteis
+
+| O que você quer fazer | Comando |
+| --- | --- |
+| Retomar a última sessão | `axurion continue` |
+| Listar os modelos disponíveis para a chave | `axurion models` |
+| Mudar o modelo das próximas sessões | `axurion model ID_DO_MODELO` |
+| Consultar a conexão e a autenticação | `axurion status` |
+| Ver qual OpenCode foi encontrado | `axurion doctor opencode` |
+| Trocar a URL ou refazer a configuração | `axurion setup` |
+| Trocar apenas a chave salva | `axurion login` |
+| Atualizar os modelos no OpenCode | `axurion sync opencode` |
+| Verificar se existe atualização da CLI | `axurion update --check` |
+| Atualizar a CLI | `axurion update` |
+| Ver todos os comandos | `axurion --help` |
+
+Para testar uma resposta real, execute `axurion test` e confirme o envio. **Esse teste consome cota.** Os comandos `status` e `models` consultam apenas o catálogo.
+
+## Se algo der errado
+
+**O terminal não reconhece `axurion`.** Abra um novo terminal. Se o problema continuar, teste o caminho completo no PowerShell com `& "$env:LOCALAPPDATA\Axurion\bin\axurion.cmd" --version` ou no Linux e macOS com `~/.local/bin/axurion --version`. Se funcionar, adicione a pasta do executável ao `PATH` do usuário.
+
+**O catálogo está vazio ou o gateway retorna 403.** Confira a URL e as permissões de modelos e rotas da chave. Se a configuração inicial foi interrompida, repita `axurion setup`. Se a chave já estiver configurada, execute `axurion sync opencode` após corrigir as permissões.
+
+**O OpenCode mudou de versão ou o provedor sumiu.** Execute `axurion sync opencode`. A CLI detecta o formato do OpenCode v1 ou v2 e preserva os outros provedores e os comentários do arquivo JSONC. Se a entrada `axurion` foi editada manualmente, revise o conflito antes de sincronizar.
+
+## Chave e configurações
+
+A CLI usa o cofre do sistema quando disponível. Sem um cofre compatível, avisa antes de solicitar a chave e usa um **arquivo local sem criptografia**. Para fornecer a chave pelo ambiente, use `axurion setup --storage env`. A variável `AXURION_API_KEY` tem prioridade sobre a chave salva.
+
+Ao iniciar pelo comando `axurion`, a CLI fornece a chave ao processo do OpenCode. O arquivo de configuração do provedor contém apenas uma referência à variável. Se abrir `opencode` diretamente, forneça `AXURION_API_KEY` no ambiente para usar o provedor Axurion.
+
+- `axurion logout` apaga a chave armazenada localmente. A chave continua válida no gateway.
+- `axurion uninstall opencode` remove a integração gerenciada e mantém o OpenCode instalado.
+- Para outros clientes, consulte o [guia de integrações](docs/multi-harness.md).
+
+## Instalação local
+
+Se recebeu um ZIP completo, extraia o conteúdo e abra o terminal na pasta que contém o script e a subpasta `dist`. A pasta `dist` precisa conter `gateway-cli.pyz`, o executável do seu sistema e os dois arquivos `.sha256`.
+
+**Windows PowerShell**
 
 ```powershell
 .\install.ps1
 ```
 
-If the execution policy blocks scripts, use the direct method below instead of changing managed policies. The installer does not modify PATH automatically. Add `%LOCALAPPDATA%\Axurion\bin` to the user's PATH when authorized, or run the launcher directly:
+**Linux e macOS**
 
-```powershell
-& "$env:LOCALAPPDATA\Axurion\bin\axurion.cmd" status
+```bash
+bash ./install.sh
 ```
 
-### Direct / offline installation
+Para instalar apenas a CLI sem acessar a rede, use `.\install.ps1 -Offline -NoSetup` no Windows ou `bash ./install.sh --offline --no-setup` no Linux e macOS. Quando tiver conexão, execute `axurion setup`.
 
-Download `gateway-cli.pyz`, which contains the CLI code with no mandatory external dependencies:
+<details>
+<summary>Desenvolvimento e testes</summary>
 
-```sh
-python3 gateway-cli.pyz install --setup
-```
-
-On Windows, use `py -3 gateway-cli.pyz install --setup`. If no vault is available, explicitly choose `env` or `file`. You can also use `bash install.sh --offline` or `./install.ps1 -Offline` in the complete distribution. Offline mode does not install dependencies.
-
-Another option for developers: run `pipx install '.[secure]'` in the source folder, followed by `axurion setup` (pipx maintains the Python environment).
-
-## Configuration
-
-The default is `https://ai.axurion.com.br/v1`. To use a local gateway, provide its loopback URL during setup, for example `http://127.0.0.1:8317/v1`. HTTPS is required outside loopback. Installation does not create domains or change DNS, VPNs, certificates, or firewall settings. The default remote URL has not been verified in this environment.
+O ZIP de código-fonte do GitHub não inclui os executáveis. Para gerar o pacote local no sistema de destino, use Python 3.13 em um ambiente virtual e execute os comandos abaixo na raiz do repositório.
 
 ```sh
-axurion setup
-axurion status
-axurion models
-```
-
-Setup makes no network calls and consumes no tokens. `status` and `models` query the catalog without inference; they do not prove that all models or tiers are available. `test` asks for confirmation before a single minimal inference (the provider's output limit is not guaranteed):
-
-```sh
-axurion test --effort medium
-axurion test --effort high --protocol chat
-```
-
-Each test uses a unique session identifier. It does not test xhigh automatically. Check the dashboard to confirm the provider actually selected.
-
-### Codex / Orca
-
-```sh
-codex --profile axurion
-axurion codex
-axurion codex --effort high
-axurion codex --effort xhigh
-axurion codex --model astra-coding --effort medium
-axurion codex --effort high -- exec "Analyze this project"
-```
-
-Running `codex` without a profile continues to use the original configuration. The CLI writes a separate `~/.codex/axurion.config.toml` profile (or under `$CODEX_HOME`), with `wire_api = "responses"` and external-command authentication. The main configuration is not overwritten; conflicts are rejected, and older managed profiles are backed up when changed. The profile disables web search by default without changing global Codex settings. Use `axurion profile` to rebuild it. If the installation's Python is removed, reinstall the CLI and run `axurion profile` to refresh the helper path.
-
-In Orca or another frontend that actually runs Codex CLI, configure the `codex` command with the `--profile axurion` argument when the frontend permits it. Alternatively, open the integrated terminal and run `axurion codex`. The profile does not require exporting a global variable if the key is in the vault or a file. Graphical frontends may override the model or provider or use different processes or environments; integration must be verified in the actual client. The CLI does not automatically modify Orca, Monocode, Cursor, OpenBot, or Hermes.
-
-Session affinity depends on the gateway recognizing a native client session identifier. The CLI sends a unique ID in its own tests, but does not inject a static ID into every Codex session; the gateway plugin must recognize native identifiers or receive a per-session header. Do not use the API Key as a session identifier.
-
-## Commands
-
-| Command | Action | Inference? |
-|---|---|---|
-| `axurion setup` | Configure URL, credential, model, and profile | No |
-| `axurion login` | Change the local key | No |
-| `axurion logout` | Remove the locally stored key; does not revoke it on the server | No |
-| `axurion models` | List models from `/v1/models` | No |
-| `axurion status` | Authenticated HTTP diagnostic | No |
-| `axurion doctor` | Local Python, Codex, and credential diagnostic | No |
-| `axurion config` | Show settings without the key | No |
-| `axurion profile` | Recreate the managed profile | No |
-| `axurion usage` | Usage from this CLI's tests; dashboard link | No |
-| `axurion usage --server` | Aggregate API key counters via the v8/v0 management API | No |
-| `axurion dashboard` | Open the Axurion dashboard (requires authorized access) | No |
-| `axurion test` | Short inference with confirmation; `--yes` explicitly confirms | Yes |
-| `axurion codex` | Start Codex with the Axurion profile | Depending on use |
-| `axurion update path/to/gateway-cli.pyz` | Update from a trusted local package | No |
-
-`models`, `status`, and `usage` support `--json`. `setup` supports `--url`, `--model`, `--effort`, and `--storage`. Remote usage requires a separate management key, entered without echo and not persisted. Never share this key with agents; use local or private administration. The command aggregates only numeric success/failure counts, without exposing IDs that may contain secrets. The counters endpoint may not represent OAuth, all models, tokens, or quotas. The dashboard is the source for gateway metrics. `update` verifies downloaded release checksums, but does not validate an independent cryptographic signature. For pipx installations, update through pipx instead of using `update`.
-
-## Credentials and security
-
-- `keyring`: uses a known system vault implementation, if available. The installer does not silently fall back to plaintext.
-- `env`: uses `AXURION_API_KEY`; the application does not write the key. Configure the secret using an authorized mechanism on your system. The environment must be inherited by Codex.
-- `file`: an explicit, **unencrypted** option. Uses 0600 permissions on Unix; on Windows, it depends on the user folder's ACLs. Do not use on shared devices.
-- If `AXURION_API_KEY` is set, it takes precedence over local storage. Do not inadvertently reuse the variable for another server.
-- The key is requested without echo, is not written to TOML or passed as an argument to Codex, and does not appear in diagnostics. The helper returns the key to the Codex process when requested; a process with access to your account may still access it.
-- TLS is validated; HTTP redirects are rejected by CLI calls. The CLI does not modify network controls, ignore certificates, or configure policy evasion.
-- No key backup is created. The previous installer's profile may have left a plaintext key in `~/.codex/axurion-credentials/gateway.key`; after validating the migration and revoking old keys, review and remove that file manually.
-- Use separate, least-privilege keys per device or agent. Revoke the key on the gateway when necessary. Logout is local only.
-
-## Development
-
-```sh
+python -m pip install pyinstaller==6.22.3 keyring==25.7.0
+python scripts/build_runtime.py
 python -m unittest discover -s tests -v
-python scripts/build.py
-python dist/gateway-cli.pyz --version
 ```
 
-CI is configured for Linux, macOS, and Windows (Python 3.11 and 3.13). HTTP tests use a fake loopback server. Vault dependencies and real graphical clients require testing on each platform. No real inference requests were made during development. This version does not include automatic Codex installation or a Homebrew/Winget package. The publishing workflow is included but must be run in the actual repository.
+O build grava os arquivos em `dist/`. Depois, siga as instruções de instalação local.
 
-References: [Codex advanced configuration](https://learn.chatgpt.com/docs/config-file/config-advanced), [CLIProxyAPI management v8](https://github.com/router-for-me/CLIProxyAPI/blob/main/docs/management-api-v8.md), [keyring](https://keyring.readthedocs.io/en/stable/).
-
-### Multi-harness development preview
-
-This is an experimental prerelease, not the stable v1.2.0 release. OpenCode v2 can be configured with `axurion sync opencode`, which reads `/models` without inference and manages only the `axurion` provider. Start it with `axurion` or `axurion opencode --model astra-coding --effort high`. The API key is passed in the child process environment and is not written to the OpenCode configuration. Running OpenCode directly requires `AXURION_API_KEY` in its environment. Existing unmanaged Axurion entries and JSONC configuration cause a safe refusal instead of replacement. Remove the managed provider with `axurion uninstall opencode`.
-
-OpenCode v2.3.2 provider loading, launch and reasoning payloads were tested with a simulated local gateway, not the production gateway. The provider targets the OpenCode v2 configuration format, not v1. Gateway support for reasoning routing and session affinity has not been verified. Pi can launch catalogue models with thinking disabled; when limits are unavailable Pi applies its own defaults, which must be verified against the gateway; reasoning selection is rejected until its mapping is verified. Claude Code requires an explicit Claude model and compatible Anthropic gateway; protocol compatibility is unverified. Existing Codex behavior is retained. Do not use this preview as evidence of production compatibility.
-
-### Multi-harness development status
-
-See [compatibility and external validation](docs/multi-harness.md), and the [changelog](CHANGELOG.md). These integrations are under development: a mocked
-client launch is not evidence of gateway protocol or routing compatibility.
-
-OpenCode makes a separate low-effort request to generate a session title. In a simulated test, rejecting this auxiliary request did not prevent the main high-effort answer, but actual gateway behavior and title handling are unverified. The main request retains the selected effort.
-
-### Atualização da CLI
-
-`axurion update` consulta as releases GitHub e instala a versão mais recente do canal atual; `axurion update --check` apenas verifica. Use `--beta` para a pré-release mais recente, `--version v1.2.3` para uma tag específica ou `--rollback` para restaurar o pacote anterior. Uma versão beta permanece no canal beta por padrão; a atualização normal nunca faz downgrade. `axurion update /caminho/gateway-cli.pyz` continua aceitando um pacote local confiável.
-
-A verificação automática ocorre em segundo plano, no máximo uma vez a cada 24 horas, com resultado em cache; ela não instala nada e falhas de rede são silenciosas. Para desativá-la, defina `AXURION_NO_UPDATE_CHECK=1` ou adicione `"auto_check": false` ao arquivo `update.json` em `AXURION_HOME` (padrão: `~/.config/axurion`, ou `%LOCALAPPDATA%/Axurion` no Windows). O mesmo arquivo pode conter `"channel": "stable"` ou `"channel": "beta"`. Uma atualização explícita para outro canal altera essa preferência.
-
-Pacotes remotos são verificados com SHA-256 antes da instalação; o checksum vem da mesma release e não constitui assinatura independente. O pacote anterior fica em `gateway-cli.pyz.bak` no diretório de configuração. Credenciais e integrações não são modificadas. Em sistemas que não permitem substituir um arquivo em uso, a atualização falha sem remover a instalação existente.
-
-### Aprovação automática por sessão
-
-Use `axurion --yolo` para iniciar o harness padrão, ou `axurion codex --yolo`, `axurion opencode --yolo` ou `axurion claude --yolo` para escolher um. A opção também pode ser combinada com `--model`, `--effort` e argumentos nativos de retomada, por exemplo `axurion codex --yolo resume --last`. Ela vale apenas para o processo iniciado e não altera configurações permanentes.
-
-**Atenção:** no OpenCode, `--auto` aprova permissões que não tenham sido negadas explicitamente; no Codex, `--dangerously-bypass-approvals-and-sandbox` desativa aprovações e o sandbox do próprio Codex; no Claude Code, `--dangerously-skip-permissions` ignora verificações de permissão. Restrições externas e políticas administrativas continuam aplicáveis. O Pi não tem uma opção nativa equivalente verificada, portanto `--yolo` é recusado para esse harness. Sem a flag, o comportamento permanece inalterado.
+</details>

@@ -1,0 +1,37 @@
+name: Build standalone runtimes
+on: workflow_call
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04-arm, macos-15-intel, macos-15, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      AXURION_NO_UPDATE_CHECK: '1'
+      AXURION_NO_PATH_EDIT: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install pyinstaller==6.22.3 keyring==25.7.0
+      - run: python scripts/build_runtime.py
+      - if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          export HOME="$RUNNER_TEMP/axurion smoke"
+          bash install.sh --offline --no-setup
+          "$HOME/.local/bin/axurion" --version
+          "$HOME/.local/bin/axurion" doctor opencode
+      - if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $env:AXURION_HOME = Join-Path $env:RUNNER_TEMP 'axurion smoke'
+          ./install.ps1 -Offline -NoSetup
+          axurion --version
+          axurion doctor opencode
+      - uses: actions/upload-artifact@v4
+        with:
+          name: runtime-${{ matrix.os }}
+          path: dist/axurion-runtime-*
+          if-no-files-found: error

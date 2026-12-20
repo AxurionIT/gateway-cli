@@ -1,5 +1,8 @@
 """Harness integration using native configuration, without persisted secrets."""
 import os
+import re
+import shutil
+import subprocess
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
@@ -14,7 +17,7 @@ class Adapter(Harness):
         try:
             state = read_json(self.state(home))
             if not hasattr(self, 'path'): return state.get('isolated') is True
-            provider = read_json(self.path()).get('providers', {}).get('axurion')
+            provider = read_json(self.path()).get(state.get('section', 'providers'), {}).get('axurion')
             return provider is not None and digest(provider) in (state.get('digest'), state.get('previous_digest'))
         except (OSError, ValueError, TypeError, AttributeError):
             return False
@@ -22,28 +25,56 @@ class Adapter(Harness):
     def uninstall(self, home, atomic): raise NotImplementedError
 
 class OpenCode(Adapter):
+    def detect(self):
+        return shutil.which('opencode')
+
+    @staticmethod
+    def version(exe):
+        if not exe: return None
+        proc = subprocess.run([exe, '--version'], capture_output=True, text=True, timeout=10)
+        if proc.returncode:
+            raise ValueError('Falha ao consultar a versão do OpenCode.')
+        match = re.match(r'(?:opencode )?v?(\d+)\.(\d+)\.(\d+)', proc.stdout.strip())
+        return tuple(map(int, match.groups())) if match else None
+
+    def section(self, home):
+        return read_json(self.state(home)).get('section', 'providers')
+
+    def matches_endpoint(self, home, url):
+        state = read_json(self.state(home))
+        if not state: return True  # No stored endpoint for legacy overrides.
+        section = self.section(home)
+        provider = read_json(self.path()).get(section, {}).get('axurion', {})
+        return provider.get('options' if section == 'provider' else 'settings', {}).get('baseURL') == url
+
     def path(self):
         base = Path(os.environ.get('XDG_CONFIG_HOME', Path.home()/'.config'))/'opencode'
         json_path, jsonc_path = base/'opencode.json', base/'opencode.jsonc'
         if json_path.exists() and jsonc_path.exists():
             # OpenCode merges JSON first and JSONC second. Do not shadow an
             # existing provider in the lower-precedence file.
-            providers = read_json(json_path).get('providers', {})
-            if not isinstance(providers, dict) or 'axurion' in providers:
+            doc = read_json(json_path)
+            if any(not isinstance(doc.get(k, {}), dict) or 'axurion' in doc[k] for k in ('provider','providers') if k in doc):
                 raise ValueError('Provider axurion em opencode.json conflita com opencode.jsonc; nenhuma alteração aplicada.')
         return jsonc_path if jsonc_path.exists() else json_path
-    def sync(self, home, config, models, atomic):
-        # OpenCode v2 custom-provider schema. The raw request body carries
-        # reasoning_effort; gateway routing still requires end-to-end validation.
+    def sync(self, home, config, models, atomic, *, exe=None):
         if not models: raise ValueError('Catálogo vazio; configuração não alterada.')
         variants = [{'id': e, 'body': {'reasoning_effort': e}} for e in EFFORTS]
         provider = {'package': '@opencode/ai/providers/openai-compatible', 'name': 'Axurion AI Gateway',
                     'settings': {'baseURL': config['base_url'], 'apiKey': '{env:AXURION_API_KEY}'},
                     'models': {m.id: {'name': m.id, 'variants': variants} for m in models}}
-        update_provider(self.path(), self.state(home), 'providers', provider, atomic)
-    def uninstall(self, home, atomic): update_provider(self.path(), self.state(home), 'providers', None, atomic, True)
+        section = 'providers'
+        version = self.version(exe)
+        if version and version[0] == 1:
+            section = 'provider'
+            provider = {'npm': '@ai-sdk/openai-compatible', 'name': provider['name'],
+                        'options': provider['settings'], 'models': {m.id: {'name': m.id} for m in models}}
+        update_provider(self.path(), self.state(home), section, provider, atomic)
+        return version
+    def uninstall(self, home, atomic):
+        update_provider(self.path(), self.state(home), self.section(home), None, atomic, True)
     def command(self, exe, model, effort, extra):
-        return [exe, '--standalone', *extra]
+        return [exe, *extra]
 
 class Codex(Adapter):
     pass

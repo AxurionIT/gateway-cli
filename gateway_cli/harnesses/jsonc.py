@@ -54,6 +54,25 @@ class Parser:
 
 def loads(text): return Parser(text).parse()[2]
 
+def set_value(text, path, value):
+    """Replace one leaf or insert its missing parents without reformatting siblings."""
+    obj = Parser(text).parse()
+    for index, key in enumerate(path):
+        if obj[3] is None:
+            raise ValueError('Seção JSONC inválida: ' + '.'.join(path[:index]))
+        member = obj[3].get(key)
+        if not member:
+            for part in reversed(path[index+1:]):
+                value = {part: value}
+            return insert(text, obj, key, value)
+        obj = member[1]
+    if obj[2] == value:
+        return text
+    if not isinstance(obj[2], str):
+        raise ValueError('Valor personalizado preservado: ' + '.'.join(path))
+    return text[:obj[0]] + json.dumps(value, ensure_ascii=False) + text[obj[1]:]
+
+
 def edit(text, section, value, remove=False):
     root = Parser(text).parse(); members = root[3]
     target = members.get(section)
