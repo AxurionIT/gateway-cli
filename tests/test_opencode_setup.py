@@ -31,11 +31,14 @@ class OfficialOpenCodeSetup(unittest.TestCase):
 
     def test_setup_and_launch(self):
         for version, section in [('1.19.5','provider'), ('opencode v2.6.5','providers')]:
-            with self.subTest(version=version), patch('subprocess.run') as probe:
+            with self.subTest(version=version), patch('subprocess.run') as probe, \
+                    patch.object(cli.opencode_auth, 'sync') as native:
                 probe.return_value.returncode = 0
                 probe.return_value.stdout = version
                 with patch('builtins.input', return_value='https://example.test/v1') as prompt:
                     cli.setup(self.home, self.args)
+                    expected = (1,19,5) if section == 'provider' else (2,6,5)
+                    native.assert_called_once_with(self.home, '/bin/opencode', expected, 'fake-secret', cli.atomic)
                     self.assertEqual(prompt.call_count, 1 if section == 'provider' else 2)
                 path = self.adapter.path()
                 self.assertNotIn('fake-secret', path.read_text())
@@ -53,7 +56,8 @@ class OfficialOpenCodeSetup(unittest.TestCase):
         path = self.adapter.path().with_suffix('.jsonc')
         path.parent.mkdir(parents=True)
         path.write_text('{// keep\n"providers":{"other":{}},"provider":{"existing":{}}}')
-        with patch.object(self.adapter, 'version', side_effect=[(2,6,5), (1,19,5)]):
+        with patch.object(self.adapter, 'version', side_effect=[(2,6,5), (1,19,5)]), \
+                patch.object(cli.opencode_auth, 'sync'):
             cli.setup(self.home, self.args)
             cli.setup(self.home, self.args)
         doc = read_json(path)

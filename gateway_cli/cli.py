@@ -21,7 +21,7 @@ import zipfile
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
-from . import __version__, updater, opencode_install, orchestrator_kit, slim
+from . import __version__, updater, opencode_auth, opencode_install, orchestrator_kit, slim
 from .harnesses import jsonc
 from .core.model_registry import parse_catalogue
 from .harnesses import HARNESSES
@@ -372,6 +372,12 @@ def offer_harness_install(adapter):
     if not adapter.detect(): print('Instalação concluída; verifique se o diretório global do npm está no PATH.')
     return bool(adapter.detect())
 
+def sync_opencode(home, c, models, exe, key):
+    version = HARNESSES['opencode'].sync(home, c, models, atomic, exe=exe)
+    if c['storage'] != 'env' and not os.environ.get('AXURION_API_KEY'):
+        opencode_auth.sync(home, exe, version, key, atomic)
+    return version
+
 def setup(home,args):
     old=config(home) if (home/'config.json').exists() else None
     raw=args.url or (input(f'Base URL [{old["base_url"] if old else DEFAULT_URL}]: ').strip() or (old['base_url'] if old else DEFAULT_URL))
@@ -402,6 +408,8 @@ def setup(home,args):
                 if c['model'] not in available:
                     raise CLIError('Modelo ausente no catálogo. Execute axurion setup.')
 
+    if old and (old['base_url'] != c['base_url'] or c['storage'] == 'env' or not exe):
+        opencode_auth.remove(home, detect_opencode(home))
     if c['storage'] != 'env':
         store_key(home,c['storage'],key)
     save_config(home,c)
@@ -413,7 +421,7 @@ def setup(home,args):
         except CLIError as e: print('Aviso: remova a credencial antiga manualmente: '+str(e),file=sys.stderr)
     if online and exe:
         adapter = HARNESSES['opencode']
-        version = adapter.sync(home,c,models,atomic,exe=exe)
+        version = sync_opencode(home, c, models, exe, key)
         slim.offer_after_setup(exe, version, adapter, c, atomic)
         command = 'axurion' if c.get('default_harness', 'opencode') == 'opencode' else 'axurion opencode'
         print(f'Pronto! Execute {command} para abrir o OpenCode com axurion/{c["model"]}.')
@@ -768,8 +776,14 @@ def main(argv=None):
         if args.cmd=='profile': print(write_profile(home,c)); return 0
         if args.cmd=='login':
             if c['storage']=='env': raise CLIError('Modo env: atualize AXURION_API_KEY no ambiente, ou reconfigure o armazenamento.')
-            store_key(home,c['storage'],secret_prompt()); print('Chave atualizada.'); return 0
+            key = secret_prompt()
+            adapter = HARNESSES['opencode']
+            if adapter.configured(home) and adapter.matches_endpoint(home, c['base_url']):
+                exe = detect_opencode(home)
+                opencode_auth.sync(home, exe, adapter.version(exe), key, atomic)
+            store_key(home,c['storage'],key); print('Chave atualizada.'); return 0
         if args.cmd=='logout':
+            opencode_auth.remove(home, detect_opencode(home))
             remove_key(home,c['storage']); print('Credencial armazenada removida. Limpe AXURION_API_KEY do ambiente se estiver definida. O token remoto não foi revogado.'); return 0
         if args.cmd=='dashboard':
             url=dashboard_url(c); print(url); webbrowser.open(url); return 0
@@ -785,7 +799,8 @@ def main(argv=None):
             catalogue_error = None
             if args.cmd != 'uninstall' and any(n in ('opencode', 'pi') for n in names):
                 try:
-                    result,_ = request(c,get_key(home,c),'/models')
+                    catalogue_key = get_key(home,c)
+                    result,_ = request(c,catalogue_key,'/models')
                     models = parse_catalogue(result)
                     if not models: raise CLIError('Catálogo vazio.')
                 except (CLIError, OSError, ValueError) as e:
@@ -802,10 +817,13 @@ def main(argv=None):
                             if profile.exists():
                                 if not profile.read_text(encoding='utf-8').startswith((MARK, OLD_MARK)): raise CLIError('Perfil Codex não gerenciado.')
                                 atomic(profile.with_name(f'axurion.config.{time.time_ns()}.bak'),profile.read_bytes()); profile.unlink()
-                        else: adapter.uninstall(home,atomic)
+                        else:
+                            if name == 'opencode':
+                                opencode_auth.remove(home, detect_opencode(home))
+                            adapter.uninstall(home,atomic)
                     elif name == 'opencode':
                         exe = choose_opencode(home) if args.cmd == 'install' else detect_opencode(home)
-                        version = adapter.sync(home, c, models, atomic, exe=exe)
+                        version = sync_opencode(home, c, models, exe, catalogue_key)
                         if args.cmd == 'install' and args.harness == 'opencode':
                             slim.offer_after_setup(exe, version, adapter, c, atomic)
                     elif name == 'codex': write_profile(home,c)
@@ -871,8 +889,9 @@ def main(argv=None):
                     raise CLIError(f'Integração não configurada. Execute axurion install {selected}.')
                 models = []
                 if selected in ('opencode', 'pi'):
-                    models=parse_catalogue(request(c,get_key(home,c),'/models')[0])
-                if selected == 'opencode': adapter.sync(home,c,models,atomic,exe=exe)
+                    catalogue_key = get_key(home,c)
+                    models=parse_catalogue(request(c,catalogue_key,'/models')[0])
+                if selected == 'opencode': sync_opencode(home,c,models,exe,catalogue_key)
                 else: adapter.sync(home,c,models,atomic)
                 if not adapter.configured(home): raise CLIError('Integração não pôde ser configurada.')
             if selected == 'opencode' and not adapter.matches_endpoint(home, c['base_url']):

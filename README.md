@@ -119,10 +119,14 @@ Run `axurion sync opencode`. The CLI detects the OpenCode v1 or v2 configuration
 
 The CLI stores your API key in the system credential store when available. If it can't find a compatible store, it warns you before prompting for your key and saves it in an **unencrypted local file**. To supply the key through the environment, run `axurion setup --storage env`. The `AXURION_API_KEY` environment variable takes precedence over the saved key.
 
-When you run `axurion`, the CLI passes the key to the OpenCode process. The provider configuration stores only a reference to the environment variable. If you launch `opencode` directly, set `AXURION_API_KEY` in your environment to use the Axurion provider.
+When you run `axurion`, the CLI passes the key to the OpenCode process. The provider configuration stores only a reference to the environment variable.
 
-- `axurion logout` deletes the locally stored key. The key remains valid on the gateway.
-- `axurion uninstall opencode` removes the managed integration and leaves OpenCode installed.
+**Direct OpenCode and ACP clients (source builds)** — With OpenCode 2.6.5 or later, setup and `axurion sync opencode` also save a separate **Axurion CLI** credential in OpenCode's native store. This lets apps such as Aeris use the same OpenCode profile without starting through `axurion`. After syncing, restart the app to open a fresh ACP session. Use `opencode auth list` to check the account and `axurion login` to rotate the key.
+
+To avoid storing a key in either location, use `axurion setup --storage env` and supply `AXURION_API_KEY` to every app that starts OpenCode. Older versions and the published v1.3.0-beta.1 installer also require that variable when launching OpenCode directly.
+
+- `axurion logout` removes the CLI's saved key and its managed OpenCode credential. The key remains valid on the gateway.
+- `axurion uninstall opencode` removes the managed provider and credential, leaving OpenCode and the CLI's own key in place.
 - Run `axurion harnesses` to see which other clients the CLI detects.
 
 ## Local installation
