@@ -76,7 +76,7 @@ You can also pass a single option to change one agent's model. The other agents 
 
 In OpenCode, run `/reload` and start a new session. Existing sessions may retain their previous model. Use `/plugins` to check that Slim loaded.
 
-To delegate implementation work to **Gemini Helium High** first and keep the Fixer on `axurion-coding` as a fallback, follow the [Antigravity setup guide for ACP](docs/helium.md) (in Portuguese). You'll need an Antigravity account and the `agy` command.
+To use **Gemini Helium High** as the primary executor and keep the Fixer on `axurion-coding` as a fallback, sign in to the Antigravity CLI and check that `agy models` lists Gemini Helium. Then run `axurion slim --helium --orchestrator astra-coding --fixer axurion-coding` and start a new OpenCode session. Antigravity uses its own quota and may process task details and files you share with it.
 
 ## Common commands
 
@@ -123,7 +123,7 @@ When you run `axurion`, the CLI passes the key to the OpenCode process. The prov
 
 - `axurion logout` deletes the locally stored key. The key remains valid on the gateway.
 - `axurion uninstall opencode` removes the managed integration and leaves OpenCode installed.
-- For other clients, see the [integration guide](docs/multi-harness.md).
+- Run `axurion harnesses` to see which other clients the CLI detects.
 
 ## Local installation
 

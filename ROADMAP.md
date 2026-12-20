@@ -11,4 +11,4 @@
 - [x] Validar instalação, atualização e rollback: testes com fixtures isolados em CI multiplataforma; no macOS, após atualização do pacote publicado, o launcher preserva Python dedicado e `doctor` confirma cofre e chave disponíveis. O acesso real ao cofre Windows não foi exercitado.
 - [x] Suíte local de 92 testes e CI em Linux, macOS e Windows aprovados; beta publicada, checksum conferido e pacote instalado validado.
 
-O roadmap de roteamento do gateway é separado, em `docs/roadmap.md`; nenhuma alteração no serviço de produção é necessária para este marco.
+O roteamento do gateway segue um roadmap separado. Este marco não exige alterações no serviço de produção.

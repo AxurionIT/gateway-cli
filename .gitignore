@@ -13,3 +13,4 @@ build/
 *.pfx
 credentials.json
 auth.json
+/docs/
