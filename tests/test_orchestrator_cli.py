@@ -57,7 +57,7 @@ class OrchestratorCliTests(unittest.TestCase):
     def test_launch_preserves_inline_and_adds_plugin(self):
         os.environ['OPENCODE_CONFIG_CONTENT'] = json.dumps({'plugins': ['other'], 'custom': True, 'model': 'custom/model'})
         command, env, _ = self.run_cli('opencode')
-        self.assertEqual(command, ['/bin/axurion-opencode', '--standalone'])
+        self.assertEqual(command, ['/bin/axurion-opencode'])
         config = json.loads(env['OPENCODE_CONFIG_CONTENT'])
         self.assertEqual(config['model'], 'axurion/astra-coding')
         self.assertTrue(config['custom'])
@@ -161,7 +161,7 @@ class OrchestratorCliTests(unittest.TestCase):
             with self.subTest(args=args):
                 cli.orchestrator_kit.install.reset_mock()
                 command, env, warning = self.run_cli('opencode', '--', *args)
-                self.assertEqual(command, ['/bin/axurion-opencode', '--standalone', *args])
+                self.assertEqual(command, ['/bin/axurion-opencode', *args])
                 self.assertIn('subcomando OpenCode', warning)
                 self.assertNotIn('plugins', json.loads(env['OPENCODE_CONFIG_CONTENT']))
                 cli.orchestrator_kit.install.assert_not_called()

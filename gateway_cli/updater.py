@@ -102,6 +102,8 @@ def background(home, current, atomic):
             kw={'stdin':subprocess.DEVNULL,'stdout':subprocess.DEVNULL,'stderr':subprocess.DEVNULL,'close_fds':True}
             if os.name=='nt': kw['creationflags']=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
             else: kw['start_new_session']=True
+            if getattr(sys, 'frozen', False):
+                kw['env'] = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT='1')
             subprocess.Popen(cmd,**kw)
         finally: lock.rmdir()
     except (OSError,ValueError,TypeError): pass

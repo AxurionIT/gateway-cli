@@ -117,7 +117,7 @@ class Tests(unittest.TestCase):
         for k in ['','a b','a\nb']:
             with self.assertRaises(cli.CLIError): cli.valid_key(k)
     def test_setup_offline(self):
-        with patch('gateway_cli.cli.secret_prompt',return_value='fake-key'),patch('gateway_cli.cli.request',side_effect=AssertionError('network forbidden')):
+        with patch('sys.stdin.isatty',return_value=False), patch('gateway_cli.cli.secret_prompt',return_value='fake-key'),patch('gateway_cli.cli.request',side_effect=AssertionError('network forbidden')):
             rc,out,err=self.out('setup','--url',self.c['base_url'],'--storage','file'); self.assertEqual(rc,0,err); self.assertIn('Nenhuma inferência',out)
     def test_usage_scope(self):
         cli.save_config(self.home,self.c); cli.append_usage(self.home,self.c,{'usage':{'total_tokens':5}},12,'astra-coding','medium'); rc,out,err=self.out('usage','--json'); self.assertEqual(json.loads(out)['total_tokens_reported'],5)

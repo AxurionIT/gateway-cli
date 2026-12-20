@@ -13,6 +13,8 @@ class HarnessIntegration(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
         self.home = Path(self.tmp.name) / 'axurion'
         self.env = patch.dict(os.environ, {'XDG_CONFIG_HOME': self.tmp.name, 'PI_CODING_AGENT_DIR': str(Path(self.tmp.name)/'pi'), 'AXURION_API_KEY':'test-secret'})
+        v2 = patch.object(type(HARNESSES['opencode']), 'legacy', return_value=False)
+        v2.start(); self.addCleanup(v2.stop)
         self.env.start(); self.addCleanup(self.env.stop)
         background=patch.object(cli.updater,'background'); background.start(); self.addCleanup(background.stop)
         cli.save_config(self.home, {'base_url':'https://example.org/v1','model':'astra-coding','effort':'medium','storage':'env'})

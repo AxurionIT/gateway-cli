@@ -66,7 +66,7 @@ class ResumeTests(unittest.TestCase):
                     if picker:
                         self.assertEqual(cli.subprocess.call.call_args.args[0][-len(picker):], picker)
                     else:
-                        self.assertEqual(cli.subprocess.call.call_args.args[0][-1], '--standalone')
+                        self.assertEqual(cli.subprocess.call.call_args.args[0], ['/bin/harness'])
                     self.assertEqual(self.run_cli(*prefix, 'resume', 'abc'), 0)
                     self.assertEqual(cli.subprocess.call.call_args.args[0][-len(target):], target)
 

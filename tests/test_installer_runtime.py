@@ -1,69 +1,44 @@
+import hashlib
 import os
-from pathlib import Path
+import platform
 import subprocess
 import tempfile
 import unittest
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-@unittest.skipIf(os.name == 'nt', 'POSIX bootstrap test')
+@unittest.skipIf(os.name == 'nt', 'POSIX bootstrap')
 class InstallerRuntimeTests(unittest.TestCase):
-    def test_offline_reuses_existing_runtime_without_installing_dependencies(self):
+    def run_installer(self, corrupt=False):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            distribution = root / 'distribution'
-            (distribution / 'dist').mkdir(parents=True)
-            (distribution / 'dist' / 'gateway-cli.pyz').write_bytes(b'fixture')
-            (distribution / 'install.sh').write_bytes((ROOT / 'install.sh').read_bytes())
-            log = root / 'calls'
-            system = root / 'python'
-            runtime = root / 'data' / 'axurion-cli' / 'venv' / 'bin' / 'python'
-            runtime.parent.mkdir(parents=True)
-            for executable, name in ((system, 'system'), (runtime, 'runtime')):
-                executable.write_text(f'#!/bin/sh\nprintf "%s\\n" "{name} $*" >> "$CALL_LOG"\n')
-                executable.chmod(0o755)
-            env = dict(os.environ, PYTHON=str(system), XDG_DATA_HOME=str(root / 'data'), CALL_LOG=str(log))
-            subprocess.run(['bash', str(distribution / 'install.sh'), '--offline', '--no-setup'], env=env, check=True)
-            calls = log.read_text().splitlines()
-            self.assertTrue(any(line.startswith('runtime ') and line.endswith(' install --refresh-launcher --offline') for line in calls), calls)
-            self.assertFalse(any('-m pip' in line or '-m venv' in line for line in calls), calls)
+            dist = root / 'dist'
+            dist.mkdir()
+            installer = root / 'install.sh'
+            installer.write_bytes((ROOT / installer.name).read_bytes())
+            machine = 'arm64' if platform.machine() in ('aarch64', 'arm64') else 'x64'
+            runtime = dist / f'axurion-runtime-{platform.system().lower()}-{machine}'
+            runtime.write_text('#!/bin/sh\necho "RUN $*"\n')
+            package = dist / 'gateway-cli.pyz'
+            package.write_bytes(b'fixture')
+            for file in (runtime, package):
+                digest = hashlib.sha256(file.read_bytes()).hexdigest()
+                file.with_name(file.name + '.sha256').write_text(digest + '  ' + file.name + '\n')
+            if corrupt:
+                runtime.write_bytes(b'bad')
+            env = dict(os.environ, AXURION_HOME=str(root / 'home with spaces'), PYTHON='/missing')
+            return subprocess.run(['bash', str(installer), '--offline', '--no-setup'],
+                                  env=env, text=True, capture_output=True)
 
-    def test_offline_rejects_incompatible_existing_runtime(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            distribution = root / 'distribution'
-            (distribution / 'dist').mkdir(parents=True)
-            (distribution / 'dist' / 'gateway-cli.pyz').write_bytes(b'fixture')
-            (distribution / 'install.sh').write_bytes((ROOT / 'install.sh').read_bytes())
-            log = root / 'calls'
-            python = root / 'python'
-            python.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALL_LOG"\n')
-            python.chmod(0o755)
-            runtime = root / 'data' / 'axurion-cli' / 'venv' / 'bin' / 'python'
-            runtime.parent.mkdir(parents=True)
-            runtime.write_text('#!/bin/sh\nexit 1\n')
-            runtime.chmod(0o755)
-            env = dict(os.environ, PYTHON=str(python), XDG_DATA_HOME=str(root / 'data'), CALL_LOG=str(log))
-            subprocess.run(['bash', str(distribution / 'install.sh'), '--offline', '--no-setup'], env=env, check=True)
-            calls = log.read_text().splitlines()
-            self.assertTrue(any(line.endswith(' install --refresh-launcher --offline') for line in calls), calls)
-            self.assertFalse(any('-m pip' in line or '-m venv' in line for line in calls), calls)
+    def test_uses_private_runner(self):
+        result = self.run_installer()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('gateway-cli.pyz install --refresh-launcher --offline', result.stdout)
 
-    def test_offline_without_runtime_uses_selected_python(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            distribution = root / 'distribution'
-            (distribution / 'dist').mkdir(parents=True)
-            (distribution / 'dist' / 'gateway-cli.pyz').write_bytes(b'fixture')
-            (distribution / 'install.sh').write_bytes((ROOT / 'install.sh').read_bytes())
-            log = root / 'calls'
-            python = root / 'python'
-            python.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALL_LOG"\n')
-            python.chmod(0o755)
-            env = dict(os.environ, PYTHON=str(python), XDG_DATA_HOME=str(root / 'data'), CALL_LOG=str(log))
-            subprocess.run(['bash', str(distribution / 'install.sh'), '--offline', '--no-setup'], env=env, check=True)
-            calls = log.read_text().splitlines()
-            self.assertTrue(any(line.endswith(' install --refresh-launcher --offline') for line in calls), calls)
-            self.assertFalse(any('-m pip' in line or '-m venv' in line for line in calls), calls)
+    def test_rejects_corrupt_binary(self):
+        result = self.run_installer(True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('SHA-256', result.stderr)
+        self.assertNotIn('RUN ', result.stdout)

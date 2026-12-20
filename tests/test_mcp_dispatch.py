@@ -48,7 +48,7 @@ class MCPDispatchTests(unittest.TestCase):
     def test_real_process_without_setup_or_injected_key(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            fake = root / 'axurion-opencode'
+            fake = root / 'opencode'
             fake.write_text('#!' + sys.executable + '\nimport json, os, signal, sys\n'
                             'print(json.dumps([sys.argv[1:], "AXURION_API_KEY" in os.environ]), flush=True)\n'
                             'print("native stderr", file=sys.stderr, flush=True)\n'

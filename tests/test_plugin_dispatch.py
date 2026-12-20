@@ -23,13 +23,13 @@ class PluginDispatchTests(unittest.TestCase):
                 self.assertEqual(cli.main(args), 37)
                 run.assert_called_once_with(['/bin/axurion-opencode', *args])
 
-    def test_detect_prefers_fork(self):
+    def test_detect_prefers_official(self):
         with patch('shutil.which', side_effect=lambda name: {'axurion-opencode': '/fork', 'opencode': '/official'}.get(name)), \
              patch('gateway_cli.cli.subprocess.call', return_value=0) as run:
             self.assertEqual(cli.main(['plugin', 'list']), 0)
-            run.assert_called_once_with(['/fork', 'plugin', 'list'])
+            run.assert_called_once_with(['/official', 'plugin', 'list'])
 
-    def test_original_requires_explicit_confirmation(self):
+    def test_official_installed_no_confirmation(self):
         with tempfile.TemporaryDirectory() as temp, patch.object(cli, 'launcher_bin', return_value=Path(temp)), \
              patch('shutil.which', side_effect=lambda name: '/official' if name == 'opencode' else None), \
              patch('sys.stdin.isatty', return_value=True), patch('builtins.input', return_value='s'), \
@@ -55,7 +55,7 @@ class PluginDispatchTests(unittest.TestCase):
     def test_real_process_arguments_streams_and_exit_codes(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            fake = root / 'axurion-opencode'
+            fake = root / 'opencode'
             fake.write_text('#!' + sys.executable + '\nimport json, sys\nprint(json.dumps(sys.argv[1:]))\nprint("upstream stderr", file=sys.stderr)\nsys.exit(int(sys.argv[-1]))\n', encoding='utf-8')
             fake.chmod(0o755)
             env = os.environ.copy()
@@ -75,7 +75,7 @@ class PluginDispatchTests(unittest.TestCase):
     def test_real_global_prefix_and_signal(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            fake = root / 'axurion-opencode'
+            fake = root / 'opencode'
             fake.write_text('#!' + sys.executable + '\nimport json, os, signal, sys\nprint(json.dumps(sys.argv[1:]), flush=True)\nif "signal" in sys.argv: os.kill(os.getpid(), signal.SIGTERM)\nsys.exit(7)\n', encoding='utf-8')
             fake.chmod(0o755)
             env = os.environ.copy()

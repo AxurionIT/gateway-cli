@@ -32,6 +32,12 @@ def update_provider(path, state_path, section, provider, atomic, remove=False):
     prior = state.get('digest')
     if current is not None and (not prior or digest(current) not in (prior, state.get('previous_digest'))):
         raise ValueError(f'Provedor axurion não gerenciado ou modificado em {path}; nenhuma alteração aplicada.')
+    old_section = state.get('section', 'providers')
+    migrate = old_section != section and prior and not remove
+    if migrate:
+        previous = doc.get(old_section, {}).get('axurion')
+        if previous is not None and digest(previous) != prior:
+            raise ValueError('Provedor axurion anterior modificado. Migração cancelada.')
     if remove:
         if current is None:
             state_path.unlink(missing_ok=True)
@@ -42,6 +48,8 @@ def update_provider(path, state_path, section, provider, atomic, remove=False):
         entries['axurion'] = provider
     doc[section] = entries
     source = path.read_text(encoding='utf-8') if path.exists() else '{}'
+    if migrate:
+        source = jsonc.edit(source, old_section, None, True)
     output = jsonc.edit(source, section, provider, remove)
     # Validate before changing either receipt or file, retaining strict JSON rules.
     if path.suffix == '.jsonc': jsonc.loads(output)
@@ -50,7 +58,7 @@ def update_provider(path, state_path, section, provider, atomic, remove=False):
     # A pending receipt recognizes both old and new states after interruption.
     # Never use it to overwrite anything except those exact known states.
     if not remove:
-        atomic(state_path, json.dumps({'digest': digest(provider), 'previous_digest': prior}) + '\n')
+        atomic(state_path, json.dumps({'section': section, 'digest': digest(provider), 'previous_digest': prior}) + '\n')
     atomic(path, output)
     if remove: state_path.unlink(missing_ok=True)
-    else: atomic(state_path, json.dumps({'digest': digest(provider)}) + '\n')
+    else: atomic(state_path, json.dumps({'section': section, 'digest': digest(provider)}) + '\n')
