@@ -1,5 +1,6 @@
 """Harness integration using native configuration, without persisted secrets."""
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -28,12 +29,13 @@ class OpenCode(Adapter):
         return shutil.which('opencode')
 
     @staticmethod
-    def legacy(exe):
-        if not exe: return False
+    def version(exe):
+        if not exe: return None
         proc = subprocess.run([exe, '--version'], capture_output=True, text=True, timeout=10)
         if proc.returncode:
             raise ValueError('Falha ao consultar a versão do OpenCode.')
-        return proc.stdout.strip().removeprefix('opencode ').lstrip('v').startswith('1.')
+        match = re.match(r'(?:opencode )?v?(\d+)\.(\d+)\.(\d+)', proc.stdout.strip())
+        return tuple(map(int, match.groups())) if match else None
 
     def section(self, home):
         return read_json(self.state(home)).get('section', 'providers')
@@ -62,11 +64,13 @@ class OpenCode(Adapter):
                     'settings': {'baseURL': config['base_url'], 'apiKey': '{env:AXURION_API_KEY}'},
                     'models': {m.id: {'name': m.id, 'variants': variants} for m in models}}
         section = 'providers'
-        if self.legacy(exe):
+        version = self.version(exe)
+        if version and version[0] == 1:
             section = 'provider'
             provider = {'npm': '@ai-sdk/openai-compatible', 'name': provider['name'],
                         'options': provider['settings'], 'models': {m.id: {'name': m.id} for m in models}}
         update_provider(self.path(), self.state(home), section, provider, atomic)
+        return version
     def uninstall(self, home, atomic):
         update_provider(self.path(), self.state(home), self.section(home), None, atomic, True)
     def command(self, exe, model, effort, extra):

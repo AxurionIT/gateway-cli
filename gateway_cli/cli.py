@@ -21,7 +21,7 @@ import zipfile
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
-from . import __version__, updater, opencode_install, orchestrator_kit
+from . import __version__, updater, opencode_install, orchestrator_kit, slim
 from .harnesses import jsonc
 from .core.model_registry import parse_catalogue
 from .harnesses import HARNESSES
@@ -412,7 +412,9 @@ def setup(home,args):
         try: remove_key(home,old['storage'])
         except CLIError as e: print('Aviso: remova a credencial antiga manualmente: '+str(e),file=sys.stderr)
     if online and exe:
-        HARNESSES['opencode'].sync(home,c,models,atomic,exe=exe)
+        adapter = HARNESSES['opencode']
+        version = adapter.sync(home,c,models,atomic,exe=exe)
+        slim.offer_after_setup(exe, version, adapter, c, atomic)
         command = 'axurion' if c.get('default_harness', 'opencode') == 'opencode' else 'axurion opencode'
         print(f'Pronto! Execute {command} para abrir o OpenCode com axurion/{c["model"]}.')
     else:
@@ -451,6 +453,10 @@ def build_parser():
     sp.add_parser('harnesses',help='Detectar harnesses no PATH')
     s=sp.add_parser('model',help='Mostrar ou alterar modelo padrão'); s.add_argument('value',nargs='?')
     s=sp.add_parser('effort',help='Mostrar ou alterar reasoning padrão'); s.add_argument('value',nargs='?',choices=EFFORTS)
+    s=sp.add_parser('slim', help='Instalar o Slim e ativar o preset global Axurion no OpenCode')
+    s.add_argument('--helium', action='store_true', help='Delegar implementações ao Gemini Helium High via agy acp, com Fixer como alternativa')
+    for role in slim.ROLES:
+        s.add_argument('--' + role, metavar='MODELO', help=f'Modelo Axurion para {role}')
     sp.add_parser('install-opencode',help='Instalar o OpenCode oficial')
     for name in ('plugin', 'mcp'):
         s=sp.add_parser(name,help=f'Repassar comandos {name} ao OpenCode'); s.add_argument('args',nargs=argparse.REMAINDER)
@@ -590,6 +596,9 @@ def orchestrator_config(home, env, overrides, resume, directory, model):
 
 def main(argv=None):
     raw = list(sys.argv[1:] if argv is None else argv)
+    if raw[:1] == ['_helium-acp'] and len(raw) == 2:
+        from .helium import run
+        return run(raw[1])
     offset = passthrough_offset(raw)
     if offset is not None:
         # Validate only CLI-owned options; remaining tokens belong upstream.
@@ -715,6 +724,24 @@ def main(argv=None):
                 print(f'{harness.display_name}: {exe or "não encontrado"} | integração: {"configurada" if configured else "não configurada"}')
             return 0
         c=config(home)
+        if args.cmd=='slim':
+            adapter = HARNESSES['opencode']
+            exe = detect_opencode(home)
+            if (adapter.version(exe) or ()) < slim.MIN_VERSION:
+                raise CLIError('Slim exige OpenCode 2.4.3 ou mais recente.')
+            if (not adapter.configured(home) or adapter.section(home) != 'providers'
+                    or not adapter.matches_endpoint(home, c['base_url'])):
+                raise CLIError('Execute axurion sync opencode antes de configurar o Slim.')
+            choices = {r: getattr(args, r) for r in slim.ROLES if getattr(args, r) is not None}
+            bridge = None
+            if args.helium:
+                agy = shutil.which('agy')
+                if not agy:
+                    raise CLIError('Antigravity CLI ausente. Instale agy e confira agy models.')
+                archive = archive_path()
+                bridge = [sys.executable, *([str(archive)] if archive else ['-m','gateway_cli']), '_helium-acp', agy]
+            slim.configure(exe, adapter, c, atomic, choices, bridge=bridge)
+            return 0
         if args.cmd=='default':
             if args.harness:
                 c['default_harness']=args.harness; save_config(home,c)
@@ -778,7 +805,9 @@ def main(argv=None):
                         else: adapter.uninstall(home,atomic)
                     elif name == 'opencode':
                         exe = choose_opencode(home) if args.cmd == 'install' else detect_opencode(home)
-                        adapter.sync(home, c, models, atomic, exe=exe)
+                        version = adapter.sync(home, c, models, atomic, exe=exe)
+                        if args.cmd == 'install' and args.harness == 'opencode':
+                            slim.offer_after_setup(exe, version, adapter, c, atomic)
                     elif name == 'codex': write_profile(home,c)
                     else: adapter.sync(home,c,models or [],atomic)
                     print(f'{adapter.display_name}: integração {"removida" if args.cmd == "uninstall" else "configurada"}.')

@@ -36,7 +36,7 @@ class OfficialOpenCodeSetup(unittest.TestCase):
                 probe.return_value.stdout = version
                 with patch('builtins.input', return_value='https://example.test/v1') as prompt:
                     cli.setup(self.home, self.args)
-                    prompt.assert_called_once()
+                    self.assertEqual(prompt.call_count, 1 if section == 'provider' else 2)
                 path = self.adapter.path()
                 self.assertNotIn('fake-secret', path.read_text())
                 provider = read_json(path)[section]['axurion']
@@ -53,7 +53,7 @@ class OfficialOpenCodeSetup(unittest.TestCase):
         path = self.adapter.path().with_suffix('.jsonc')
         path.parent.mkdir(parents=True)
         path.write_text('{// keep\n"providers":{"other":{}},"provider":{"existing":{}}}')
-        with patch.object(self.adapter, 'legacy', side_effect=[False, True]):
+        with patch.object(self.adapter, 'version', side_effect=[(2,6,5), (1,19,5)]):
             cli.setup(self.home, self.args)
             cli.setup(self.home, self.args)
         doc = read_json(path)
